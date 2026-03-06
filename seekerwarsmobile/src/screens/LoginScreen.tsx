@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
+  Image,
   Pressable,
   StyleSheet,
   StatusBar,
@@ -176,7 +177,7 @@ export default function LoginScreen() {
         <Animated.View pointerEvents="none" style={[styles.lightning, flashStyle]} />
         <View style={styles.content}>
           <View style={styles.logoBox}>
-            <Text style={styles.logo}>SC</Text>
+            <Image source={require("../../assets/images/app_icon.png")} style={styles.logoImage} />
           </View>
           <Text style={styles.title}>SOLUS CITY</Text>
           <Text style={styles.subtitle}>Text-based crime RPG on Solana</Text>
@@ -265,21 +266,22 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   logoBox: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "#1a0a2e",
+    width: 88,
+    height: 88,
+    borderRadius: 24,
+    backgroundColor: "rgba(10,10,10,0.7)",
     borderWidth: 1,
-    borderColor: "rgba(153,69,255,0.3)",
+    borderColor: "rgba(153,69,255,0.28)",
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 20,
+    overflow: "hidden",
   },
-  logo: {
-    color: "#9945FF",
-    fontSize: 28,
-    fontWeight: "900",
-    letterSpacing: 2,
+  logoImage: {
+    width: 78,
+    height: 78,
+    borderRadius: 18,
+    resizeMode: "cover",
   },
   title: {
     fontSize: 28,
