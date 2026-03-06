@@ -1,7 +1,7 @@
-# Seeker Wars - Hackathon Submission
+# Solus City - Hackathon Submission
 
 ## Project Summary
-Seeker Wars is a mobile-first, Solana-powered crime strategy RPG where players build stats, attack targets, earn rewards, and climb leaderboards in a persistent competitive world.
+Solus City is a mobile-first, Solana-powered crime strategy RPG where players build stats, attack targets, earn rewards, and climb leaderboards in a persistent competitive world.
 
 The MVP delivers a complete gameplay loop: wallet-based auth, progression through gym/crimes/shop, PvP and NPC battles, attack logs with revenge context, and social progression via syndicates. The experience is designed for quick session play with strategic decisions around risk, timing, and resource management.
 
@@ -18,7 +18,7 @@ The MVP delivers a complete gameplay loop: wallet-based auth, progression throug
 
 ## Demo Script (1-2 Minutes)
 1. 0:00 - 0:10 Intro
-Seeker Wars is a text-based crime RPG on Solana. I will show the full MVP gameplay loop in under two minutes.
+Solus City is a text-based crime RPG on Solana. I will show the full MVP gameplay loop in under two minutes.
 
 2. 0:10 - 0:25 Login / Wallet
 Open app -> Connect Wallet -> successful auth -> land on main gameplay view.

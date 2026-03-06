@@ -148,8 +148,8 @@ cd "solus-city"
 Your folder structure should look like this:
 ```
 solus-city/
-├── seeker-wars-server/
-├── seekerwarsmobile/
+├── solus-city-server/
+├── soluscitymobile/
 ├── README.md
 └── SETUP.md
 ```
@@ -162,7 +162,7 @@ The server needs a configuration file to know how to connect to the database.
 
 1. Open Command Prompt and navigate to the server folder:
    ```
-   cd "seeker-wars-server"
+   cd "solus-city-server"
    ```
 
 2. Copy the example config file:
@@ -177,7 +177,7 @@ The server needs a configuration file to know how to connect to the database.
 
 4. Fill in the values:
    ```
-   DATABASE_URL="postgresql://postgres:YourPassword@localhost:5432/seekerwars"
+   DATABASE_URL="postgresql://postgres:YourPassword@localhost:5432/soluscity"
    JWT_SECRET="any-long-random-string-you-make-up-at-least-32-chars"
    PORT=3000
    ```
@@ -192,7 +192,7 @@ The server needs a configuration file to know how to connect to the database.
 
 ## 4. Create the PostgreSQL Database
 
-You need to create a blank database called `seekerwars` before running the server.
+You need to create a blank database called `soluscity` before running the server.
 
 1. Open **pgAdmin** (it was installed with PostgreSQL — find it in your Start menu)
    - Or open Command Prompt and run: `psql -U postgres`
@@ -200,12 +200,12 @@ You need to create a blank database called `seekerwars` before running the serve
 
 2. In pgAdmin:
    - Expand **Servers** → **PostgreSQL 16** → right-click **Databases** → **Create** → **Database**
-   - Name it: `seekerwars`
+   - Name it: `soluscity`
    - Click **Save**
 
 3. If using the command line (`psql`):
    ```sql
-   CREATE DATABASE seekerwars;
+   CREATE DATABASE soluscity;
    \q
    ```
 
@@ -216,7 +216,7 @@ You need to create a blank database called `seekerwars` before running the serve
 Open a Command Prompt and run these commands one at a time:
 
 ```
-cd "seeker-wars-server"
+cd "solus-city-server"
 ```
 
 **Install dependencies** (only needed once):
@@ -283,7 +283,7 @@ The app requires a Solana wallet. Install **Phantom** on the emulator:
 Open a **new** Command Prompt window (keep the server window open):
 
 ```
-cd seekerwarsmobile
+cd soluscitymobile
 npm install
 ```
 
@@ -292,7 +292,7 @@ npm install
 By default, the app points to `http://10.0.2.2:3000` which is the Android emulator's way of reaching your computer's localhost. This should work without changes.
 
 If you are running on a **physical phone** instead:
-1. Open `seekerwarsmobile\src\config.ts` in a text editor
+1. Open `soluscitymobile\src\config.ts` in a text editor
 2. Find this line:
    ```
    export const API_BASE_URL = "http://10.0.2.2:3000";
@@ -318,7 +318,7 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 
 ## 7. NPM Dependencies Reference
 
-### seeker-wars-server — Production Dependencies
+### solus-city-server — Production Dependencies
 
 | Package | Version | What it does |
 |---------|---------|--------------|
@@ -330,7 +330,7 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 | `tweetnacl` | ^1.0.3 | Verifies Solana cryptographic signatures |
 | `zod` | ^3.22.4 | Validates incoming API request data |
 
-### seeker-wars-server — Dev Dependencies
+### solus-city-server — Dev Dependencies
 
 | Package | Version | What it does |
 |---------|---------|--------------|
@@ -343,7 +343,7 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 
 ---
 
-### seekerwarsmobile — Production Dependencies
+### soluscitymobile — Production Dependencies
 
 | Package | Version | What it does |
 |---------|---------|--------------|
@@ -359,7 +359,7 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 | `react-native-safe-area-context` | ^5.5.2 | Handles screen notches and safe areas |
 | `react-native-screens` | ^4.4.0 | Native screen containers for navigation |
 
-### seekerwarsmobile — Dev Dependencies
+### soluscitymobile — Dev Dependencies
 
 | Package | Version | What it does |
 |---------|---------|--------------|
@@ -411,22 +411,22 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 4. Try the migration again
 
 **Fix — check your .env file:**
-1. Open `seeker-wars-server\.env`
+1. Open `solus-city-server\.env`
 2. Make sure `DATABASE_URL` matches exactly:
    ```
-   DATABASE_URL="postgresql://postgres:YourActualPassword@localhost:5432/seekerwars"
+   DATABASE_URL="postgresql://postgres:YourActualPassword@localhost:5432/soluscity"
    ```
 3. Double-check the password — it is the one you set when installing PostgreSQL
 
 ---
 
-### "database seekerwars does not exist"
+### "database soluscity does not exist"
 
 **Problem:** The database was not created yet.
 
 **Fix:**
 1. Open pgAdmin or run `psql -U postgres` in Command Prompt
-2. Run: `CREATE DATABASE seekerwars;`
+2. Run: `CREATE DATABASE soluscity;`
 3. Try the migration again
 
 ---
@@ -482,7 +482,7 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 
 **Fix — if using an emulator:**
 - The URL must be `http://10.0.2.2:3000` (not `localhost`)
-- Check `seekerwarsmobile\src\config.ts` and confirm `API_BASE_URL = "http://10.0.2.2:3000"`
+- Check `soluscitymobile\src\config.ts` and confirm `API_BASE_URL = "http://10.0.2.2:3000"`
 
 **Fix — if using a physical phone:**
 - Change `API_BASE_URL` to your computer's local IP address
@@ -523,7 +523,7 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 
 **Fix:**
 ```
-cd seeker-wars-server
+cd solus-city-server
 npm install
 npm run db:migrate
 ```
@@ -544,6 +544,6 @@ npm run db:migrate
 4. Try `npm run dev` again
 
 **Or change the port:**
-1. Open `seeker-wars-server\.env`
+1. Open `solus-city-server\.env`
 2. Change `PORT=3000` to `PORT=3001`
-3. Update `seekerwarsmobile\src\config.ts` to match: `http://10.0.2.2:3001`
+3. Update `soluscitymobile\src\config.ts` to match: `http://10.0.2.2:3001`

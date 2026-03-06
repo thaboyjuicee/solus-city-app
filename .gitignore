@@ -30,29 +30,29 @@ pnpm-debug.log*
 **/*.tsbuildinfo
 
 # React Native / Metro
-seekerwarsmobile/.metro-health-check*
-seekerwarsmobile/.bundle/
-seekerwarsmobile/coverage/
-seekerwarsmobile/.expo/
+soluscitymobile/.metro-health-check*
+soluscitymobile/.bundle/
+soluscitymobile/coverage/
+soluscitymobile/.expo/
 
 # Android
-seekerwarsmobile/android/.gradle/
-seekerwarsmobile/android/app/build/
-seekerwarsmobile/android/build/
-seekerwarsmobile/android/local.properties
-seekerwarsmobile/android/captures/
-seekerwarsmobile/android/.cxx/
-seekerwarsmobile/android/**/generated/
-seekerwarsmobile/android/**/intermediates/
-seekerwarsmobile/android/**/outputs/
+soluscitymobile/android/.gradle/
+soluscitymobile/android/app/build/
+soluscitymobile/android/build/
+soluscitymobile/android/local.properties
+soluscitymobile/android/captures/
+soluscitymobile/android/.cxx/
+soluscitymobile/android/**/generated/
+soluscitymobile/android/**/intermediates/
+soluscitymobile/android/**/outputs/
 
 # iOS
-seekerwarsmobile/ios/Pods/
-seekerwarsmobile/ios/build/
-seekerwarsmobile/ios/*.xcworkspace/
+soluscitymobile/ios/Pods/
+soluscitymobile/ios/build/
+soluscitymobile/ios/*.xcworkspace/
 
 # Prisma local files
-seeker-wars-server/prisma/dev.db*
+solus-city-server/prisma/dev.db*
 
 # Temporary scripts and artifacts
 *.tmp

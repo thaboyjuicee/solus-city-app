@@ -18,8 +18,8 @@ Players authenticate with a mobile wallet, build stats, buy units/equipment, fig
 ## Overview
 
 This repository contains:
-- `seeker-wars-server`: Fastify + Prisma + PostgreSQL backend API.
-- `seekerwarsmobile`: React Native app (Android-focused) using Solana Mobile Wallet Adapter.
+- `solus-city-server`: Fastify + Prisma + PostgreSQL backend API.
+- `soluscitymobile`: React Native app (Android-focused) using Solana Mobile Wallet Adapter.
 
 The app loop:
 1. Connect wallet and sign challenge.
@@ -47,10 +47,10 @@ Mobile:
 ## Project Structure
 
 ```text
-seeker wars/
+solus city
 |-- README.md
 |-- SETUP.md
-|-- seeker-wars-server/
+|-- solus-city-server/
 |   |-- prisma/
 |   |   |-- schema.prisma
 |   |   `-- seed.ts
@@ -58,7 +58,7 @@ seeker wars/
 |       |-- index.ts
 |       |-- lib/
 |       `-- routes/
-`-- seekerwarsmobile/
+`-- soluscitymobile/
     |-- App.tsx
     |-- src/
     |   |-- api/
@@ -141,14 +141,14 @@ This section is a fast path for developers.
 ### 1) Start the backend
 
 ```bash
-cd seeker-wars-server
+cd solus-city-server
 cp .env.example .env
 ```
 
 Set `.env` values:
 
 ```env
-DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/seekerwars"
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/soluscity"
 JWT_SECRET="use-a-long-random-secret-at-least-32-chars"
 PORT=3000
 ```
@@ -169,7 +169,7 @@ Verify health:
 ### 2) Start the mobile app (Android)
 
 ```bash
-cd seekerwarsmobile
+cd soluscitymobile
 npm install
 npx react-native run-android
 ```
@@ -178,7 +178,7 @@ Requirements:
 - Android emulator/device running.
 - Phantom wallet installed and configured to Devnet.
 
-If you use a physical device, update `seekerwarsmobile/src/config.ts` with your LAN IP.
+If you use a physical device, update `soluscitymobile/src/config.ts` with your LAN IP.
 
 ## Configuration
 
@@ -188,13 +188,13 @@ Server env vars:
 - `PORT`: API port (default `3000`).
 
 Mobile API config:
-- File: `seekerwarsmobile/src/config.ts`
+- File: `soluscitymobile/src/config.ts`
 - Emulator default: `http://10.0.2.2:3000`
 - Physical device: `http://<your-lan-ip>:3000`
 
 ## Scripts
 
-Server (`seeker-wars-server/package.json`):
+Server (`solus-city-server/package.json`):
 - `npm run dev`: start API with hot reload.
 - `npm run build`: compile TypeScript.
 - `npm run start`: run compiled server.
@@ -202,7 +202,7 @@ Server (`seeker-wars-server/package.json`):
 - `npm run db:seed`: seed baseline data.
 - `npm run db:studio`: open Prisma Studio.
 
-Mobile (`seekerwarsmobile/package.json`):
+Mobile (`soluscitymobile/package.json`):
 - `npm run android`: run Android build.
 - `npm run start`: start Metro.
 - `npm run lint`: run ESLint.
@@ -212,8 +212,8 @@ Mobile (`seekerwarsmobile/package.json`):
 
 Recommended daily flow:
 1. Start PostgreSQL.
-2. Run server: `npm run dev` in `seeker-wars-server`.
-3. Run app: `npx react-native run-android` in `seekerwarsmobile`.
+2. Run server: `npm run dev` in `solus-city-server`.
+3. Run app: `npx react-native run-android` in `soluscitymobile`.
 4. Connect wallet and test core paths:
    - `/me` loads profile.
    - Buy from shop.
@@ -234,7 +234,7 @@ Quick checks:
 - API up: `http://localhost:3000/health`.
 - Emulator connected: `adb devices`.
 - Correct API URL in mobile config.
-- PostgreSQL running and `seekerwars` DB exists.
+- PostgreSQL running and `soluscity` DB exists.
 - Wallet installed and set to Devnet.
 
 Reanimated/worklets issue:

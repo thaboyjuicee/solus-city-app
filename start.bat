@@ -10,7 +10,7 @@ set "ROOT=%~dp0"
 
 :: ---- 1. Install server dependencies ----
 echo [1/7] Installing server dependencies...
-cd /d "%ROOT%seeker-wars-server"
+cd /d "%ROOT%solus-city-server"
 call npm install
 if %ERRORLEVEL% neq 0 (
     echo ERROR: Server npm install failed.
@@ -37,14 +37,14 @@ echo.
 
 :: ---- 4. Start the server in a new window ----
 echo [4/7] Starting server...
-start "Solus City Server" cmd /k "cd /d "%ROOT%seeker-wars-server" && npm run dev"
+start "Solus City Server" cmd /k "cd /d "%ROOT%solus-city-server" && npm run dev"
 echo       Server starting in a new window. Waiting 5 seconds...
 timeout /t 5 /nobreak >nul
 echo.
 
 :: ---- 5. Install mobile app dependencies ----
 echo [5/7] Installing mobile app dependencies...
-cd /d "%ROOT%seekerwarsmobile"
+cd /d "%ROOT%soluscitymobile"
 call npm install
 if %ERRORLEVEL% neq 0 (
     echo ERROR: Mobile npm install failed.
@@ -68,7 +68,7 @@ echo.
 echo [7/7] Building and launching Android app...
 echo       This will take a few minutes on the first run.
 echo.
-start "Solus City Metro" cmd /k "cd /d "%ROOT%seekerwarsmobile" && npx react-native run-android"
+start "Solus City Metro" cmd /k "cd /d "%ROOT%soluscitymobile" && npx react-native run-android"
 
 echo.
 echo ============================================
