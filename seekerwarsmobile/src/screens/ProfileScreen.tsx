@@ -1,0 +1,184 @@
+import React, { useState, useCallback, useRef, useEffect } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  RefreshControl,
+  StatusBar,
+  Animated,
+} from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import { api } from "../api/client";
+import { Profile } from "../navigation/AppNavigator";
+import StatusBars from "../components/StatusBars";
+import LoadingSpinner from "../components/LoadingSpinner";
+
+function StatRow({ label, value, color }: { label: string; value: string | number; color?: string }) {
+  return (
+    <View style={styles.statRow}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, color ? { color } : null]}>{value}</Text>
+    </View>
+  );
+}
+
+function AnimatedBar({ current, max, color }: { current: number; max: number; color: string }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const pct = Math.min(current / max, 1) * 100;
+    Animated.timing(anim, { toValue: pct, duration: 600, useNativeDriver: false }).start();
+  }, [current, max, anim]);
+  return (
+    <View style={styles.barTrack}>
+      <Animated.View style={[styles.barFill, { backgroundColor: color, width: anim.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }) }]} />
+    </View>
+  );
+}
+
+function StatBar({ label, current, max, color }: { label: string; current: number; max: number; color: string }) {
+  return (
+    <View style={styles.barContainer}>
+      <View style={styles.barHeader}>
+        <Text style={styles.barLabel}>{label}</Text>
+        <Text style={[styles.barNumbers, { color }]}>{current} / {max}</Text>
+      </View>
+      <AnimatedBar current={current} max={max} color={color} />
+    </View>
+  );
+}
+
+export default function ProfileScreen() {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const res = await api.get("/me");
+      setProfile(res.data as Profile);
+    } catch {} finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => { fetchData(); }, [fetchData]));
+
+  if (loading || !profile) {
+    return <View style={styles.center}><StatusBar barStyle="light-content" backgroundColor="#0a0a0a" /><LoadingSpinner /></View>;
+  }
+
+  const xpNeeded = (profile.level) * 100;
+  const xpPct = Math.round((profile.xp / xpNeeded) * 100);
+  const shortWallet = profile.wallet.slice(0, 6) + "..." + profile.wallet.slice(-4);
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" />
+      <StatusBars profile={profile} />
+      <ScrollView
+        style={styles.scroll}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={fetchData} tintColor="#9945FF" />}
+      >
+        {/* Identity */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>IDENTITY</Text>
+          <StatRow label="Name" value={profile.name} color="#eee" />
+          <StatRow label="Level" value={profile.level} color="#9945FF" />
+          <StatRow label="XP" value={`${profile.xp} / ${xpNeeded}  (${xpPct}%)`} color="#fdd835" />
+          <StatRow label="Wallet" value={shortWallet} color="#555" />
+          <StatRow label="Rank Points" value={profile.rp.toLocaleString()} color="#14F195" />
+        </View>
+
+        {/* Bars */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>STATUS</Text>
+          <StatBar label="Health" current={profile.health} max={profile.maxHealth} color="#ef5350" />
+          <StatBar label="Energy" current={profile.energy} max={profile.maxEnergy} color="#66bb6a" />
+          <StatBar label="Nerve" current={profile.nerve} max={profile.maxNerve} color="#1e88e5" />
+          <StatBar label="Happiness" current={profile.happiness} max={profile.maxHappiness} color="#fdd835" />
+        </View>
+
+        {/* Economy */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>ECONOMY</Text>
+          <StatRow label="Cash" value={`$${profile.cash.toLocaleString()}`} color="#66bb6a" />
+          <StatRow label="Income/hr" value={`$${profile.incomePerHour.toLocaleString()}`} color="#66bb6a" />
+        </View>
+
+        {/* Combat */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>COMBAT</Text>
+          <StatRow label="Attack Power" value={profile.ap} color="#ef5350" />
+          <StatRow label="Defensive Power" value={profile.dp} color="#1e88e5" />
+          {profile.statBreakdown?.itemBonuses ? (
+            <>
+              <StatRow label="Item ATK Bonus" value={profile.statBreakdown.itemBonuses.atk} color="#ef5350" />
+              <StatRow label="Item DEF Bonus" value={profile.statBreakdown.itemBonuses.def} color="#1e88e5" />
+              <StatRow label="Item SPD Bonus" value={profile.statBreakdown.itemBonuses.speed} color="#9945FF" />
+              <StatRow label="Item DEX Bonus" value={profile.statBreakdown.itemBonuses.dex} color="#fdd835" />
+            </>
+          ) : null}
+          <View style={styles.divider} />
+          <StatRow label="Strength" value={profile.strength} color="#ff9800" />
+          <StatRow label="Speed" value={profile.speed} color="#ab47bc" />
+          <StatRow label="Defense" value={profile.defense} color="#26c6da" />
+          <StatRow label="Dexterity" value={profile.dexterity} color="#fdd835" />
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>SYNDICATE</Text>
+          {profile.syndicate ? (
+            <>
+              <StatRow label="Name" value={profile.syndicate.name} color="#14F195" />
+              <StatRow label="Role" value={profile.syndicate.role.toUpperCase()} color="#9945FF" />
+              <StatRow label="Buff" value={`+${Math.round(profile.syndicate.buffValue * 100)}% ${profile.syndicate.buffType.toUpperCase()}`} color="#66bb6a" />
+            </>
+          ) : (
+            <Text style={{ color: "#555", fontSize: 12 }}>Not in a syndicate yet.</Text>
+          )}
+        </View>
+
+        {/* Timers */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>TIMERS</Text>
+          {profile.inHospital && (
+            <StatRow label="Hospital Until" value={new Date(profile.hospitalUntil).toLocaleTimeString()} color="#ef5350" />
+          )}
+          {profile.shieldUntil && new Date(profile.shieldUntil) > new Date() && (
+            <StatRow label="Shield Until" value={new Date(profile.shieldUntil).toLocaleTimeString()} color="#1e88e5" />
+          )}
+          <StatRow
+            label="Next Energy"
+            value={profile.nextEnergyAt ? new Date(profile.nextEnergyAt).toLocaleTimeString() : "Full"}
+            color="#66bb6a"
+          />
+          <StatRow
+            label="Next Nerve"
+            value={profile.nextNerveAt ? new Date(profile.nextNerveAt).toLocaleTimeString() : "Full"}
+            color="#1e88e5"
+          />
+        </View>
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#0a0a0a" },
+  scroll: { flex: 1, padding: 14 },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#0a0a0a" },
+  section: { backgroundColor: "#141414", borderRadius: 6, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: "#1e1e1e" },
+  sectionTitle: { color: "#555", fontSize: 9, fontWeight: "900", letterSpacing: 3, marginBottom: 10, textTransform: "uppercase" },
+  statRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 5 },
+  statLabel: { color: "#555", fontSize: 12 },
+  statValue: { color: "#eee", fontSize: 13, fontWeight: "700" },
+  divider: { borderTopWidth: 1, borderTopColor: "#1e1e1e", marginVertical: 6 },
+  barContainer: { marginBottom: 10 },
+  barHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
+  barLabel: { color: "#555", fontSize: 11 },
+  barNumbers: { fontSize: 11, fontWeight: "700" },
+  barTrack: { height: 6, backgroundColor: "#1e1e1e", borderRadius: 4, overflow: "hidden" },
+  barFill: { height: "100%", borderRadius: 4 },
+});

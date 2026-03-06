@@ -1,0 +1,431 @@
+import { FastifyInstance } from "fastify";
+import { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { requireAuth } from "../lib/auth";
+import { applyIncome, applyEnergy, applyNerve, applyHospitalRecovery, clamp, computeCombatStats, isInHospital, processLevelUp } from "../lib/game";
+import {
+  LOOT_PERCENT,
+  LOOT_CAP,
+  RP_WIN_BASE,
+  RP_WIN_CLAMP_MIN,
+  RP_WIN_CLAMP_MAX,
+  RP_LOSS,
+  COOLDOWN_MINUTES,
+  BATTLE_DAMAGE_MIN,
+  BATTLE_DAMAGE_MAX,
+  HOSPITAL_MINUTES_PER_DMG,
+} from "../lib/constants";
+import { buildNpcForPlayer, NPC_POOL } from "../lib/npcs";
+
+const attackBody = z.object({
+  targetId: z.string().min(1).optional(),
+  targetUserId: z.string().min(1).optional(),
+  targetType: z.enum(["player", "npc"]).optional(),
+});
+
+function computeHospitalResult(hospitalizedTarget: boolean, hospitalizedSelf: boolean): string {
+  if (hospitalizedTarget && hospitalizedSelf) return "both";
+  if (hospitalizedTarget) return "target";
+  if (hospitalizedSelf) return "self";
+  return "none";
+}
+
+export default async function battleRoutes(
+  fastify: FastifyInstance,
+  { prisma }: { prisma: PrismaClient }
+) {
+  fastify.post("/battle/attack", { preHandler: requireAuth }, async (request, reply) => {
+    const { userId } = request.user;
+
+    const parsed = attackBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
+    }
+
+    const targetId = parsed.data.targetId ?? parsed.data.targetUserId;
+    const targetTypeHint = parsed.data.targetType;
+    if (!targetId) {
+      return reply.status(400).send({ error: "targetId is required" });
+    }
+
+    if (targetId === userId) {
+      return reply.status(400).send({ error: "Cannot attack yourself" });
+    }
+
+    try {
+      const now = new Date();
+      const attackerProfileRaw = await prisma.profile.findUnique({ where: { userId } });
+      if (!attackerProfileRaw) return reply.status(404).send({ error: "Your profile not found" });
+
+      const attackerHospitalUpdate = applyHospitalRecovery(attackerProfileRaw);
+      const attackerProfile = { ...attackerProfileRaw, ...attackerHospitalUpdate };
+      if (attackerHospitalUpdate.health !== undefined) {
+        await prisma.$transaction([
+          prisma.profile.update({ where: { userId }, data: attackerHospitalUpdate }),
+          prisma.eventLog.create({
+            data: {
+              userId,
+              type: "hospital",
+              message: "Discharged from hospital. Health fully restored.",
+            },
+          }),
+        ]);
+      }
+
+      if (isInHospital(attackerProfile)) {
+        return reply.status(400).send({ error: "You are in the hospital" });
+      }
+
+      const atkIncomeUpdate = applyIncome(attackerProfile);
+      const atkEnergyUpdate = applyEnergy({ ...attackerProfile, ...atkIncomeUpdate });
+      const atkNerveUpdate = applyNerve({ ...attackerProfile, ...atkIncomeUpdate, ...atkEnergyUpdate });
+      const updatedAttacker = { ...attackerProfile, ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate };
+
+      if (updatedAttacker.energy < 1) {
+        await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate } });
+        return reply.status(400).send({ error: "Not enough energy" });
+      }
+
+      const attackerStats = await computeCombatStats(userId, prisma);
+      const attackerAP = attackerStats.totalStats.ap;
+
+      const isNpc = targetTypeHint === "npc" || NPC_POOL.some((n) => n.id === targetId);
+
+      let opponentId: string;
+      let opponentName: string;
+      let opponentLevel: number;
+      let opponentRp: number;
+      let opponentDP: number;
+      let defenderCash: number;
+      let defenderHealth: number;
+      let defenderHospitalUntil = new Date("1970-01-01T00:00:00.000Z");
+      let defenderProfileUserId: string | null = null;
+      let defIncomeUpdate: Record<string, unknown> = {};
+      let defEnergyUpdate: Record<string, unknown> = {};
+      let defNerveUpdate: Record<string, unknown> = {};
+
+      if (!isNpc) {
+        const defenderProfileRaw = await prisma.profile.findUnique({ where: { userId: targetId } });
+        if (!defenderProfileRaw) return reply.status(404).send({ error: "Target not found" });
+
+        const defenderHospitalUpdate = applyHospitalRecovery(defenderProfileRaw);
+        const defenderProfile = { ...defenderProfileRaw, ...defenderHospitalUpdate };
+        if (defenderHospitalUpdate.health !== undefined) {
+          await prisma.$transaction([
+            prisma.profile.update({ where: { userId: targetId }, data: defenderHospitalUpdate }),
+            prisma.eventLog.create({
+              data: {
+                userId: targetId,
+                type: "hospital",
+                message: "Discharged from hospital. Health fully restored.",
+              },
+            }),
+          ]);
+        }
+
+        if (defenderProfile.shieldUntil > now) {
+          return reply.status(400).send({ error: "Target is shielded" });
+        }
+
+        const cooldown = await prisma.attackCooldown.findUnique({
+          where: { attackerId_defenderId: { attackerId: userId, defenderId: targetId } },
+        });
+        if (cooldown && cooldown.nextAttackTs > now) {
+          await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate } });
+          return reply.status(400).send({ error: `Target on cooldown until ${cooldown.nextAttackTs.toISOString()}` });
+        }
+
+        defIncomeUpdate = applyIncome(defenderProfile);
+        defEnergyUpdate = applyEnergy({ ...defenderProfile, ...defIncomeUpdate });
+        defNerveUpdate = applyNerve({ ...defenderProfile, ...defIncomeUpdate, ...defEnergyUpdate });
+        const updatedDefender = { ...defenderProfile, ...defIncomeUpdate, ...defEnergyUpdate, ...defNerveUpdate };
+        const defenderStats = await computeCombatStats(targetId, prisma);
+
+        opponentId = targetId;
+        opponentName = defenderProfile.name || "Player";
+        opponentLevel = defenderProfile.level;
+        opponentRp = defenderProfile.rp;
+        opponentDP = defenderStats.totalStats.dp;
+        defenderCash = updatedDefender.cash;
+        defenderHealth = updatedDefender.health;
+        defenderHospitalUntil = updatedDefender.hospitalUntil;
+        defenderProfileUserId = targetId;
+      } else {
+        const template = NPC_POOL.find((n) => n.id === targetId) ?? NPC_POOL[0];
+        const npc = buildNpcForPlayer(updatedAttacker.level, updatedAttacker.rp, template);
+
+        opponentId = npc.id;
+        opponentName = npc.displayName;
+        opponentLevel = npc.level;
+        opponentRp = npc.rp;
+        opponentDP = npc.defensePower;
+        defenderCash = npc.cash;
+        defenderHealth = npc.health;
+      }
+
+      const pWin = attackerAP / (attackerAP + opponentDP);
+      const roll = Math.random();
+      const win = roll < pWin;
+
+      const baseDmg = BATTLE_DAMAGE_MIN + Math.floor(Math.random() * (BATTLE_DAMAGE_MAX - BATTLE_DAMAGE_MIN + 1));
+      const winnerDmg = Math.floor(baseDmg * 0.3);
+      const loserDmg = baseDmg;
+
+      const damageTaken = win ? winnerDmg : loserDmg;
+      const damageDealt = win ? loserDmg : winnerDmg;
+
+      const newAttackerHealth = Math.max(0, updatedAttacker.health - damageTaken);
+      const newDefenderHealth = Math.max(0, defenderHealth - damageDealt);
+
+      const attackerHospitalized = newAttackerHealth === 0;
+      const defenderHospitalized = newDefenderHealth === 0;
+
+      const attackerHospitalUntil = attackerHospitalized
+        ? new Date(now.getTime() + damageTaken * HOSPITAL_MINUTES_PER_DMG * 60 * 1000)
+        : updatedAttacker.hospitalUntil;
+      const computedDefHospitalUntil = defenderHospitalized
+        ? new Date(now.getTime() + damageDealt * HOSPITAL_MINUTES_PER_DMG * 60 * 1000)
+        : defenderHospitalUntil;
+
+      let loot = 0;
+      let rpChange = 0;
+      let xpGained = 0;
+
+      if (win) {
+        loot = Math.min(Math.round(defenderCash * LOOT_PERCENT), LOOT_CAP);
+        rpChange = Math.round(RP_WIN_BASE + clamp((opponentRp - updatedAttacker.rp) / 50, RP_WIN_CLAMP_MIN, RP_WIN_CLAMP_MAX));
+        xpGained = 15 + Math.floor(Math.random() * 10);
+      } else {
+        rpChange = RP_LOSS;
+        xpGained = 5;
+      }
+
+      const newAttackerRp = Math.max(0, updatedAttacker.rp + rpChange);
+      const newXp = updatedAttacker.xp + xpGained;
+      const levelResult = processLevelUp({ ...updatedAttacker, xp: newXp });
+      const nextAttackTs = new Date(now.getTime() + COOLDOWN_MINUTES * 60 * 1000);
+
+      let finalAttacker: Awaited<ReturnType<typeof prisma.profile.update>>;
+      let createdBattle: Awaited<ReturnType<typeof prisma.battle.create>>;
+
+      if (defenderProfileUserId) {
+        [finalAttacker, , , createdBattle] = await prisma.$transaction([
+          prisma.profile.update({
+            where: { userId },
+            data: {
+              ...atkIncomeUpdate,
+              ...atkEnergyUpdate,
+              ...atkNerveUpdate,
+              cash: updatedAttacker.cash + loot,
+              rp: newAttackerRp,
+              energy: updatedAttacker.energy - 1,
+              health: newAttackerHealth,
+              hospitalUntil: attackerHospitalUntil,
+              xp: levelResult.xp ?? newXp,
+              level: levelResult.level ?? updatedAttacker.level,
+              maxHealth: levelResult.maxHealth ?? updatedAttacker.maxHealth,
+            },
+          }),
+          prisma.profile.update({
+            where: { userId: defenderProfileUserId },
+            data: {
+              ...defIncomeUpdate,
+              ...defEnergyUpdate,
+              ...defNerveUpdate,
+              cash: Math.max(0, defenderCash - loot),
+              health: newDefenderHealth,
+              hospitalUntil: computedDefHospitalUntil,
+            },
+          }),
+          prisma.attackCooldown.upsert({
+            where: { attackerId_defenderId: { attackerId: userId, defenderId: defenderProfileUserId } },
+            update: { nextAttackTs },
+            create: { attackerId: userId, defenderId: defenderProfileUserId, nextAttackTs },
+          }),
+          prisma.battle.create({
+            data: {
+              attackerId: userId,
+              defenderId: defenderProfileUserId,
+              defenderType: isNpc ? "npc" : "player",
+              defenderNpcId: isNpc ? opponentId : null,
+              defenderName: opponentName,
+              win,
+              loot,
+              rpDelta: rpChange,
+              xpGained,
+              damageDealt,
+              damageTaken,
+              hospitalizedTarget: defenderHospitalized,
+              hospitalizedSelf: attackerHospitalized,
+              aAP: attackerAP,
+              dDP: opponentDP,
+            },
+          }),
+        ]);
+      } else {
+        [finalAttacker, createdBattle] = await prisma.$transaction([
+          prisma.profile.update({
+            where: { userId },
+            data: {
+              ...atkIncomeUpdate,
+              ...atkEnergyUpdate,
+              ...atkNerveUpdate,
+              cash: updatedAttacker.cash + loot,
+              rp: newAttackerRp,
+              energy: updatedAttacker.energy - 1,
+              health: newAttackerHealth,
+              hospitalUntil: attackerHospitalUntil,
+              xp: levelResult.xp ?? newXp,
+              level: levelResult.level ?? updatedAttacker.level,
+              maxHealth: levelResult.maxHealth ?? updatedAttacker.maxHealth,
+            },
+          }),
+          prisma.battle.create({
+            data: {
+              attackerId: userId,
+              defenderId: null,
+              defenderType: "npc",
+              defenderNpcId: opponentId,
+              defenderName: opponentName,
+              win,
+              loot,
+              rpDelta: rpChange,
+              xpGained,
+              damageDealt,
+              damageTaken,
+              hospitalizedTarget: defenderHospitalized,
+              hospitalizedSelf: attackerHospitalized,
+              aAP: attackerAP,
+              dDP: opponentDP,
+            },
+          }),
+        ]);
+      }
+      const hospitalResult = computeHospitalResult(defenderHospitalized, attackerHospitalized);
+
+      const attackerName = attackerProfile.name || "You";
+
+      await prisma.eventLog.create({
+        data: {
+          userId,
+          type: isNpc ? "attacked_npc" : win ? "attack_win" : "attack_loss",
+          message: win
+            ? `Attacked ${opponentName} and won. Looted $${loot.toLocaleString()}`
+            : `Attacked ${opponentName} and lost.`,
+        },
+      });
+
+      await prisma.attackLog.create({
+        data: {
+          userId,
+          type: isNpc ? "attacked_npc" : win ? "attack_win" : "attack_loss",
+          attackerId: userId,
+          defenderId: defenderProfileUserId,
+          attackerName,
+          defenderName: opponentName,
+          targetType: isNpc ? "npc" : "player",
+          result: win ? "win" : "loss",
+          damageDealt,
+          damageTaken,
+          loot,
+          rpChange,
+          xpGained,
+          hospitalResult,
+          revengeTargetId: defenderProfileUserId,
+          revengeAvailable: false,
+        },
+      });
+
+      if (defenderProfileUserId) {
+        await prisma.eventLog.create({
+          data: {
+            userId: defenderProfileUserId,
+            type: "attacked",
+            message: win
+              ? `${attackerName} attacked you and stole $${loot.toLocaleString()}`
+              : `${attackerName} attacked you and lost`,
+          },
+        });
+
+        await prisma.attackLog.create({
+          data: {
+            userId: defenderProfileUserId,
+            type: "attacked_by_player",
+            attackerId: userId,
+            defenderId: defenderProfileUserId,
+            attackerName,
+            defenderName: opponentName,
+            targetType: "player",
+            result: win ? "loss" : "win",
+            damageDealt: damageTaken,
+            damageTaken: damageDealt,
+            loot: -loot,
+            rpChange: 0,
+            xpGained: 0,
+            hospitalResult,
+            revengeTargetId: userId,
+            revengeAvailable: true,
+          },
+        });
+      }
+
+      if (attackerHospitalized) {
+        await prisma.eventLog.create({
+          data: { userId, type: "hospital", message: "Hospitalized from battle injuries" },
+        });
+      }
+
+      if (defenderHospitalized && defenderProfileUserId) {
+        await prisma.eventLog.create({
+          data: {
+            userId: defenderProfileUserId,
+            type: "hospital",
+            message: `Hospitalized after attack by ${attackerName}`,
+          },
+        });
+      }
+
+      const finalCombat = await computeCombatStats(userId, prisma);
+
+      return reply.send({
+        battleId: createdBattle.id,
+        opponent: {
+          id: opponentId,
+          type: isNpc ? "npc" : "player",
+          name: opponentName,
+          level: opponentLevel,
+        },
+        result: win ? "win" : "loss",
+        win,
+        loot,
+        rpChange,
+        xpGained,
+        attackerAP,
+        defenderDP: opponentDP,
+        pWin: Math.round(pWin * 1000) / 1000,
+        roll: Math.round(roll * 1000) / 1000,
+        damageDealt,
+        damageTaken,
+        hospitalizedTarget: defenderHospitalized,
+        hospitalizedSelf: attackerHospitalized,
+        attackerHospitalized,
+        defenderHospitalized,
+        eventTimestamp: now.toISOString(),
+        updatedProfile: {
+          cash: finalAttacker.cash,
+          rp: finalAttacker.rp,
+          energy: finalAttacker.energy,
+          health: finalAttacker.health,
+          maxHealth: finalAttacker.maxHealth,
+          level: finalAttacker.level,
+          xp: finalAttacker.xp,
+          ap: finalCombat.totalStats.ap,
+          dp: finalCombat.totalStats.dp,
+        },
+      });
+    } catch (err) {
+      request.log.error(err, "/battle/attack error");
+      return reply.status(500).send({ error: "Internal server error" });
+    }
+  });
+}
