@@ -2,7 +2,7 @@ import { FastifyInstance } from "fastify";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth";
-import { applyIncome, applyEnergy, applyNerve, applyHospitalRecovery, computeCombatStats, nextEnergyAt, nextNerveAt, isInHospital } from "../lib/game";
+import { applyIncome, applyEnergy, applyNerve, applyHappiness, applyHospitalRecovery, computeCombatStats, nextEnergyAt, nextNerveAt, nextHappinessAt, isInHospital } from "../lib/game";
 import { BASE_INCOME_PER_HOUR } from "../lib/constants";
 
 const updateProfileBody = z.object({
@@ -30,11 +30,12 @@ export default async function meRoutes(
       const incomeUpdate = applyIncome(profile);
       const energyUpdate = applyEnergy({ ...profile, ...incomeUpdate });
       const nerveUpdate = applyNerve({ ...profile, ...incomeUpdate, ...energyUpdate });
-      const hospitalUpdate = applyHospitalRecovery({ ...profile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate });
+      const happinessUpdate = applyHappiness({ ...profile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate });
+      const hospitalUpdate = applyHospitalRecovery({ ...profile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...happinessUpdate });
 
       const updatedProfile = await prisma.profile.update({
         where: { userId },
-        data: { ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...hospitalUpdate },
+        data: { ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...happinessUpdate, ...hospitalUpdate },
       });
 
       if (hospitalUpdate.health !== undefined) {
@@ -85,6 +86,7 @@ export default async function meRoutes(
         incomePerHour: BASE_INCOME_PER_HOUR,
         nextEnergyAt: nextEnergyAt(updatedProfile),
         nextNerveAt: nextNerveAt(updatedProfile),
+        nextHappinessAt: nextHappinessAt(updatedProfile),
         syndicate: membership
           ? {
               id: membership.syndicate.id,

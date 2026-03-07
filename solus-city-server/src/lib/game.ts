@@ -4,6 +4,7 @@ import {
   ENERGY_REGEN_MINUTES,
   NERVE_MAX,
   NERVE_REGEN_MINUTES,
+  HAPPINESS_REGEN_MINUTES,
   INCOME_CAP_HOURS,
   BASE_INCOME_PER_HOUR,
   BASE_ATK,
@@ -97,6 +98,24 @@ export function applyNerve(profile: Profile): Partial<Profile> {
   return {
     nerve: newNerve,
     lastNerveTs: newLastNerveTs,
+  };
+}
+
+export function applyHappiness(profile: Profile): Partial<Profile> {
+  const now = new Date();
+  const elapsedMs = now.getTime() - profile.lastHappinessTs.getTime();
+  const elapsedMinutes = elapsedMs / 1000 / 60;
+  const regenTicks = Math.floor(elapsedMinutes / HAPPINESS_REGEN_MINUTES);
+
+  if (regenTicks === 0) return {};
+
+  const newHappiness = Math.min(profile.happiness + regenTicks, profile.maxHappiness);
+  const consumedMs = regenTicks * HAPPINESS_REGEN_MINUTES * 60 * 1000;
+  const newLastHappinessTs = new Date(profile.lastHappinessTs.getTime() + consumedMs);
+
+  return {
+    happiness: newHappiness,
+    lastHappinessTs: newLastHappinessTs,
   };
 }
 
@@ -222,6 +241,8 @@ export async function computeCombatStats(
  * Compute when the next energy point will be available.
  */
 export function nextEnergyAt(profile: Profile): Date {
+  if (profile.energy >= profile.maxEnergy) return new Date();
+
   const elapsedMs = Date.now() - profile.lastEnergyTs.getTime();
   const elapsedMinutes = elapsedMs / 1000 / 60;
   const minutesUntilNext = ENERGY_REGEN_MINUTES - (elapsedMinutes % ENERGY_REGEN_MINUTES);
@@ -232,9 +253,20 @@ export function nextEnergyAt(profile: Profile): Date {
  * Compute when the next nerve point will be available.
  */
 export function nextNerveAt(profile: Profile): Date {
+  if (profile.nerve >= profile.maxNerve) return new Date();
+
   const elapsedMs = Date.now() - profile.lastNerveTs.getTime();
   const elapsedMinutes = elapsedMs / 1000 / 60;
   const minutesUntilNext = NERVE_REGEN_MINUTES - (elapsedMinutes % NERVE_REGEN_MINUTES);
+  return new Date(Date.now() + minutesUntilNext * 60 * 1000);
+}
+
+export function nextHappinessAt(profile: Profile): Date {
+  if (profile.happiness >= profile.maxHappiness) return new Date();
+
+  const elapsedMs = Date.now() - profile.lastHappinessTs.getTime();
+  const elapsedMinutes = elapsedMs / 1000 / 60;
+  const minutesUntilNext = HAPPINESS_REGEN_MINUTES - (elapsedMinutes % HAPPINESS_REGEN_MINUTES);
   return new Date(Date.now() + minutesUntilNext * 60 * 1000);
 }
 

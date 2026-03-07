@@ -1,7 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { PrismaClient } from "@prisma/client";
 import { requireAuth } from "../lib/auth";
-import { applyIncome, applyEnergy, computeAPDP } from "../lib/game";
+import { applyIncome, applyEnergy, applyHappiness, computeAPDP } from "../lib/game";
 import { RP_BAND_FRACTION, RP_BAND_MIN, TARGET_COUNT } from "../lib/constants";
 import { buildNpcForPlayer, NPC_POOL } from "../lib/npcs";
 
@@ -19,7 +19,8 @@ export default async function targetsRoutes(
 
       const incomeUpdate = applyIncome(attackerProfile);
       const energyUpdate = applyEnergy({ ...attackerProfile, ...incomeUpdate });
-      await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...energyUpdate } });
+      const happinessUpdate = applyHappiness({ ...attackerProfile, ...incomeUpdate, ...energyUpdate });
+      await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...energyUpdate, ...happinessUpdate } });
 
       const rp = attackerProfile.rp;
       const band = Math.max(rp * RP_BAND_FRACTION, RP_BAND_MIN);
@@ -74,9 +75,13 @@ export default async function targetsRoutes(
       );
 
       const remaining = Math.max(0, TARGET_COUNT - playerTargets.length);
-      const shuffledNpcPool = [...NPC_POOL].sort(() => Math.random() - 0.5).slice(0, remaining);
-      const npcTargets = shuffledNpcPool.map((npc) => {
-        const built = buildNpcForPlayer(attackerProfile.level, attackerProfile.rp, npc);
+      const eliteTemplate = NPC_POOL.find((npc) => npc.id === "obsidian-colossus");
+      const npcPool = NPC_POOL.filter((npc) => npc.id !== "obsidian-colossus");
+      const slotsForRegularNpcs = Math.max(0, remaining - (eliteTemplate ? 1 : 0));
+      const shuffledNpcPool = [...npcPool].sort(() => Math.random() - 0.5).slice(0, slotsForRegularNpcs);
+
+      const buildTarget = (npcTemplate: typeof NPC_POOL[number]) => {
+        const built = buildNpcForPlayer(attackerProfile.level, attackerProfile.rp, npcTemplate);
         return {
           id: built.id,
           userId: built.id,
@@ -103,7 +108,12 @@ export default async function targetsRoutes(
           dexterity: built.dexterity,
           cash: built.cash,
         };
-      });
+      };
+
+      const npcTargets = [
+        ...(remaining > 0 && eliteTemplate ? [buildTarget(eliteTemplate)] : []),
+        ...shuffledNpcPool.map(buildTarget),
+      ];
 
       return reply.send([...playerTargets, ...npcTargets]);
     } catch (err) {

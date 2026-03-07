@@ -55,6 +55,7 @@ model Profile {
   // Timers
   lastEnergyTs DateTime @default(now())
   lastNerveTs  DateTime @default(now())
+  lastHappinessTs DateTime @default(now())
   lastIncomeTs DateTime @default(now())
   hospitalUntil DateTime @default("1970-01-01T00:00:00Z")
   shieldUntil  DateTime

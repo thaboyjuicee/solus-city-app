@@ -6,6 +6,7 @@ import {
   applyIncome,
   applyEnergy,
   applyNerve,
+  applyHappiness,
   applyHospitalRecovery,
   clamp,
   computeCombatStats,
@@ -87,10 +88,11 @@ export default async function battleRoutes(
       const atkIncomeUpdate = applyIncome(attackerProfile);
       const atkEnergyUpdate = applyEnergy({ ...attackerProfile, ...atkIncomeUpdate });
       const atkNerveUpdate = applyNerve({ ...attackerProfile, ...atkIncomeUpdate, ...atkEnergyUpdate });
-      const updatedAttacker = { ...attackerProfile, ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate };
+      const atkHappinessUpdate = applyHappiness({ ...attackerProfile, ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate });
+      const updatedAttacker = { ...attackerProfile, ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate, ...atkHappinessUpdate };
 
       if (updatedAttacker.energy < 1) {
-        await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate } });
+        await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate, ...atkHappinessUpdate } });
         return reply.status(400).send({ error: "Not enough energy" });
       }
 
@@ -112,6 +114,7 @@ export default async function battleRoutes(
       let defIncomeUpdate: Record<string, unknown> = {};
       let defEnergyUpdate: Record<string, unknown> = {};
       let defNerveUpdate: Record<string, unknown> = {};
+      let defHappinessUpdate: Record<string, unknown> = {};
 
       if (!isNpc) {
         const defenderProfileRaw = await prisma.profile.findUnique({ where: { userId: targetId } });
@@ -143,14 +146,15 @@ export default async function battleRoutes(
           where: { attackerId_defenderId: { attackerId: userId, defenderId: targetId } },
         });
         if (cooldown && cooldown.nextAttackTs > now) {
-          await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate } });
+          await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate, ...atkHappinessUpdate } });
           return reply.status(400).send({ error: `Target on cooldown until ${cooldown.nextAttackTs.toISOString()}` });
         }
 
         defIncomeUpdate = applyIncome(defenderProfile);
         defEnergyUpdate = applyEnergy({ ...defenderProfile, ...defIncomeUpdate });
         defNerveUpdate = applyNerve({ ...defenderProfile, ...defIncomeUpdate, ...defEnergyUpdate });
-        const updatedDefender = { ...defenderProfile, ...defIncomeUpdate, ...defEnergyUpdate, ...defNerveUpdate };
+        defHappinessUpdate = applyHappiness({ ...defenderProfile, ...defIncomeUpdate, ...defEnergyUpdate, ...defNerveUpdate });
+        const updatedDefender = { ...defenderProfile, ...defIncomeUpdate, ...defEnergyUpdate, ...defNerveUpdate, ...defHappinessUpdate };
         const defenderStats = await computeCombatStats(targetId, prisma);
 
         opponentId = targetId;
@@ -236,12 +240,13 @@ export default async function battleRoutes(
           prisma.profile.update({
             where: { userId },
             data: {
-              ...atkIncomeUpdate,
-              ...atkEnergyUpdate,
-              ...atkNerveUpdate,
-              cash: updatedAttacker.cash + loot,
-              rp: newAttackerRp,
-              energy: updatedAttacker.energy - 1,
+                ...atkIncomeUpdate,
+                ...atkEnergyUpdate,
+                ...atkNerveUpdate,
+                ...atkHappinessUpdate,
+                cash: updatedAttacker.cash + loot,
+                rp: newAttackerRp,
+                energy: updatedAttacker.energy - 1,
               health: newAttackerHealth,
               hospitalUntil: attackerHospitalUntil,
               xp: levelResult.xp ?? newXp,
@@ -255,6 +260,7 @@ export default async function battleRoutes(
               ...defIncomeUpdate,
               ...defEnergyUpdate,
               ...defNerveUpdate,
+              ...defHappinessUpdate,
               cash: Math.max(0, defenderCash - loot),
               health: newDefenderHealth,
               hospitalUntil: computedDefHospitalUntil,
@@ -293,6 +299,7 @@ export default async function battleRoutes(
               ...atkIncomeUpdate,
               ...atkEnergyUpdate,
               ...atkNerveUpdate,
+              ...atkHappinessUpdate,
               cash: updatedAttacker.cash + loot,
               rp: newAttackerRp,
               energy: updatedAttacker.energy - 1,

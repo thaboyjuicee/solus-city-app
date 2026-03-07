@@ -41,6 +41,20 @@ export const NPC_POOL: NpcTemplate[] = [
   { id: "syndicate-runner", name: "Syndicate Runner", levelBase: 9, rpBase: 460, healthBase: 118, strengthBase: 18, speedBase: 12, defenseBase: 14, dexterityBase: 13, cashBase: 1200, avatarKey: "runner", flavor: "Fast and evasive." },
   { id: "corporate-watchman", name: "Corporate Watchman", levelBase: 12, rpBase: 650, healthBase: 130, strengthBase: 24, speedBase: 12, defenseBase: 20, dexterityBase: 11, cashBase: 1800, avatarKey: "watchman", flavor: "Corporate-grade protection." },
   { id: "night-courier", name: "Night Courier", levelBase: 14, rpBase: 780, healthBase: 136, strengthBase: 22, speedBase: 16, defenseBase: 18, dexterityBase: 18, cashBase: 2200, avatarKey: "courier", flavor: "Hard to pin down." },
+  {
+    id: "obsidian-colossus",
+    name: "Obsidian Colossus",
+    levelBase: 32,
+    rpBase: 5000,
+    healthBase: 2600,
+    strengthBase: 1,
+    speedBase: 1,
+    defenseBase: 12000,
+    dexterityBase: 0,
+    cashBase: 10000,
+    avatarKey: "colossus",
+    flavor: "An impossible wall of armor. Even luck has trouble breaking through.",
+  },
 ];
 
 export function buildNpcForPlayer(playerLevel: number, playerRp: number, template: NpcTemplate): NpcTarget {

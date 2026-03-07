@@ -7,6 +7,7 @@ export const NERVE_MAX = 10;
 export const NERVE_REGEN_MINUTES = 3;     // 1 nerve per 3 minutes
 export const HEALTH_MAX = 100;
 export const HAPPINESS_MAX = 50;
+export const HAPPINESS_REGEN_MINUTES = 30; // 1 happiness per 30 minutes
 
 // --- Income ---
 export const INCOME_CAP_HOURS = 24;       // Income accrues for max 24h

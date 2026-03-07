@@ -2,7 +2,7 @@ import { FastifyInstance } from "fastify";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth";
-import { applyIncome, applyEnergy, applyNerve, applyHospitalRecovery, isInHospital, processLevelUp } from "../lib/game";
+import { applyIncome, applyEnergy, applyNerve, applyHappiness, applyHospitalRecovery, isInHospital, processLevelUp } from "../lib/game";
 
 const commitBody = z.object({
   crimeId: z.string().min(1),
@@ -77,10 +77,11 @@ export default async function crimeRoutes(
       const incomeUpdate = applyIncome(recoveredProfile);
       const energyUpdate = applyEnergy({ ...recoveredProfile, ...incomeUpdate });
       const nerveUpdate = applyNerve({ ...recoveredProfile, ...incomeUpdate, ...energyUpdate });
-      const updated = { ...recoveredProfile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate };
+      const happinessUpdate = applyHappiness({ ...recoveredProfile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate });
+      const updated = { ...recoveredProfile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...happinessUpdate };
 
       if (updated.nerve < crime.nerveCost) {
-        await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...energyUpdate, ...nerveUpdate } });
+        await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...happinessUpdate } });
         return reply.status(400).send({ error: `Not enough nerve (need ${crime.nerveCost})` });
       }
 
@@ -104,6 +105,7 @@ export default async function crimeRoutes(
         ...incomeUpdate,
         ...energyUpdate,
         ...nerveUpdate,
+        ...happinessUpdate,
         nerve: updated.nerve - crime.nerveCost,
         cash: updated.cash + cashGained,
         xp: levelResult.xp ?? newXp,

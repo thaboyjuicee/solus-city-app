@@ -2,7 +2,7 @@ import { FastifyInstance } from "fastify";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth";
-import { applyIncome, applyEnergy, applyNerve, applyHospitalRecovery, isInHospital, processLevelUp } from "../lib/game";
+import { applyIncome, applyEnergy, applyNerve, applyHappiness, applyHospitalRecovery, isInHospital, processLevelUp } from "../lib/game";
 import { GYM_ENERGY_COST, GYM_STAT_GAIN_MIN, GYM_STAT_GAIN_MAX, GYM_XP_REWARD, GYM_HAPPY_COST } from "../lib/constants";
 
 const trainBody = z.object({
@@ -50,10 +50,11 @@ export default async function gymRoutes(
       const incomeUpdate = applyIncome(recoveredProfile);
       const energyUpdate = applyEnergy({ ...recoveredProfile, ...incomeUpdate });
       const nerveUpdate = applyNerve({ ...recoveredProfile, ...incomeUpdate, ...energyUpdate });
-      const updated = { ...recoveredProfile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate };
+      const happinessUpdate = applyHappiness({ ...recoveredProfile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate });
+      const updated = { ...recoveredProfile, ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...happinessUpdate };
 
       if (updated.energy < GYM_ENERGY_COST) {
-        await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...energyUpdate, ...nerveUpdate } });
+        await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...energyUpdate, ...nerveUpdate, ...happinessUpdate } });
         return reply.status(400).send({ error: `Not enough energy (need ${GYM_ENERGY_COST})` });
       }
 
@@ -71,6 +72,7 @@ export default async function gymRoutes(
         ...incomeUpdate,
         ...energyUpdate,
         ...nerveUpdate,
+        ...happinessUpdate,
         energy: updated.energy - GYM_ENERGY_COST,
         happiness: Math.max(0, updated.happiness - happySpent),
         xp: levelResult.xp ?? newXp,

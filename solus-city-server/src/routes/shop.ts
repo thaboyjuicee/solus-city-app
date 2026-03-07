@@ -2,7 +2,7 @@ import { FastifyInstance } from "fastify";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth";
-import { applyIncome, computeCombatStats } from "../lib/game";
+import { applyIncome, applyHappiness, computeCombatStats } from "../lib/game";
 import { MAX_BUY_QTY } from "../lib/constants";
 
 const buyBody = z.object({
@@ -99,12 +99,13 @@ export default async function shopRoutes(
 
       // Apply income before purchase
       const incomeUpdate = applyIncome(profile);
+      const happinessUpdate = applyHappiness(profile);
       const currentCash = profile.cash + (incomeUpdate.cash! - profile.cash);
 
       const totalCost = item.price * qty;
       if (currentCash < totalCost) {
         // Still persist the income update even if purchase fails
-        await prisma.profile.update({ where: { userId }, data: incomeUpdate });
+        await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...happinessUpdate } });
         return reply.status(400).send({ error: "Insufficient cash" });
       }
 
@@ -112,7 +113,7 @@ export default async function shopRoutes(
       const [updatedProfile] = await prisma.$transaction([
         prisma.profile.update({
           where: { userId },
-          data: { ...incomeUpdate, cash: currentCash - totalCost },
+          data: { ...incomeUpdate, ...happinessUpdate, cash: currentCash - totalCost },
         }),
         prisma.inventory.upsert({
           where: { userId_itemId: { userId, itemId } },

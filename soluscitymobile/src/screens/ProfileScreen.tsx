@@ -81,7 +81,24 @@ export default function ProfileScreen() {
   const xpNeeded = (profile.level) * 100;
   const xpPct = Math.round((profile.xp / xpNeeded) * 100);
   const shortWallet = profile.wallet.slice(0, 6) + "..." + profile.wallet.slice(-4);
+  const timerValue = (ts?: string | null): string => {
+    if (!ts) return "Full";
+    const t = new Date(ts);
+    if (Number.isNaN(t.getTime()) || t.getTime() <= Date.now()) {
+      return "Full";
+    }
+    return t.toLocaleTimeString();
+  };
   const canEditName = nameDraft.trim().length >= 3 && nameDraft.trim().length <= 20;
+  const nerveStatus = profile.nerve >= profile.maxNerve ? "Full" : timerValue(profile.nextNerveAt);
+  const energyStatus = profile.energy >= profile.maxEnergy ? "Full" : timerValue(profile.nextEnergyAt);
+  const hospitalStatus = timerValue(profile.hospitalUntil);
+  const shieldStatus = profile.shieldUntil && new Date(profile.shieldUntil).getTime() > Date.now()
+    ? timerValue(profile.shieldUntil)
+    : "Max";
+  const nerveStatusColor = profile.nerve >= profile.maxNerve ? "#14F195" : "#1e88e5";
+  const energyStatusColor = profile.energy >= profile.maxEnergy ? "#14F195" : "#66bb6a";
+  const shieldStatusColor = profile.shieldUntil && new Date(profile.shieldUntil).getTime() > Date.now() ? "#1e88e5" : "#14F195";
 
   const editName = async () => {
     const next = nameDraft.trim();
@@ -247,21 +264,17 @@ export default function ProfileScreen() {
         {/* Timers */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>TIMERS</Text>
-          {profile.inHospital && (
-            <StatRow label="Hospital Until" value={new Date(profile.hospitalUntil).toLocaleTimeString()} color="#ef5350" />
-          )}
-          {profile.shieldUntil && new Date(profile.shieldUntil) > new Date() && (
-            <StatRow label="Shield Until" value={new Date(profile.shieldUntil).toLocaleTimeString()} color="#1e88e5" />
-          )}
+          {hospitalStatus !== "Full" ? <StatRow label="Hospital Until" value={hospitalStatus} color="#ef5350" /> : null}
+          <StatRow label="Shield Until" value={shieldStatus} color={shieldStatusColor} />
           <StatRow
             label="Next Energy"
-            value={profile.nextEnergyAt ? new Date(profile.nextEnergyAt).toLocaleTimeString() : "Full"}
-            color="#66bb6a"
+            value={energyStatus}
+            color={energyStatusColor}
           />
           <StatRow
             label="Next Nerve"
-            value={profile.nextNerveAt ? new Date(profile.nextNerveAt).toLocaleTimeString() : "Full"}
-            color="#1e88e5"
+            value={nerveStatus}
+            color={nerveStatusColor}
           />
         </View>
 
