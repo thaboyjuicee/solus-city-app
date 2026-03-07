@@ -43,21 +43,34 @@ export const NPC_POOL: NpcTemplate[] = [
   { id: "night-courier", name: "Night Courier", levelBase: 14, rpBase: 780, healthBase: 136, strengthBase: 22, speedBase: 16, defenseBase: 18, dexterityBase: 18, cashBase: 2200, avatarKey: "courier", flavor: "Hard to pin down." },
 ];
 
-function vary(n: number, spread: number): number {
-  const delta = Math.floor(Math.random() * (spread * 2 + 1)) - spread;
-  return n + delta;
-}
-
 export function buildNpcForPlayer(playerLevel: number, playerRp: number, template: NpcTemplate): NpcTarget {
+  // Deterministic per (player profile + npc) to avoid HP/stat drift between
+  // target listing and battle execution.
+  const seedSource = `${template.id}|${playerLevel}|${playerRp}`;
+  let seed = 2166136261;
+  for (let i = 0; i < seedSource.length; i++) {
+    seed ^= seedSource.charCodeAt(i);
+    seed = Math.imul(seed, 16777619) >>> 0;
+  }
+  const rand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed >>> 0) / 0x100000000;
+  };
+
+  const seededVary = (n: number, spread: number) => {
+    const delta = Math.floor(rand() * (spread * 2 + 1)) - spread;
+    return n + delta;
+  };
+
   const scale = Math.max(0.8, Math.min(1.35, 0.9 + playerLevel / 60 + playerRp / 5000));
-  const level = Math.max(1, Math.round(vary(template.levelBase * scale, 2)));
-  const rp = Math.max(0, Math.round(vary(template.rpBase * scale, 50)));
-  const maxHealth = Math.max(60, Math.round(vary(template.healthBase * scale, 8)));
-  const strength = Math.max(1, Math.round(vary(template.strengthBase * scale, 3)));
-  const speed = Math.max(0, Math.round(vary(template.speedBase * scale, 3)));
-  const defense = Math.max(1, Math.round(vary(template.defenseBase * scale, 3)));
-  const dexterity = Math.max(0, Math.round(vary(template.dexterityBase * scale, 3)));
-  const cash = Math.max(50, Math.round(vary(template.cashBase * scale, 250)));
+  const level = Math.max(1, Math.round(seededVary(template.levelBase * scale, 2)));
+  const rp = Math.max(0, Math.round(seededVary(template.rpBase * scale, 50)));
+  const maxHealth = Math.max(60, Math.round(seededVary(template.healthBase * scale, 8)));
+  const strength = Math.max(1, Math.round(seededVary(template.strengthBase * scale, 3)));
+  const speed = Math.max(0, Math.round(seededVary(template.speedBase * scale, 3)));
+  const defense = Math.max(1, Math.round(seededVary(template.defenseBase * scale, 3)));
+  const dexterity = Math.max(0, Math.round(seededVary(template.dexterityBase * scale, 3)));
+  const cash = Math.max(50, Math.round(seededVary(template.cashBase * scale, 250)));
 
   return {
     id: template.id,

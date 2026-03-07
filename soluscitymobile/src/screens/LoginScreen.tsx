@@ -1,21 +1,15 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
   Image,
+  ImageBackground,
   Pressable,
   StyleSheet,
   StatusBar,
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -27,8 +21,8 @@ import { Swords, Dumbbell, Crosshair, Trophy } from "lucide-react-native";
 import { api, TOKEN_KEY } from "../api/client";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import LoadingSpinner from "../components/LoadingSpinner";
-import RainOverlay from "../components/RainOverlay";
-import NeonGlow from "../components/NeonGlow";
+
+const LOGIN_BACKGROUND = require("../../assets/images/SOLUS  CITY SCREEN.png");
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Login">;
 
@@ -47,50 +41,6 @@ export default function LoginScreen() {
   const [wallet, setWallet] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fogOpacity = useSharedValue(0.3);
-  const fogShiftX = useSharedValue(-10);
-  const bgScale = useSharedValue(1);
-  const flashOpacity = useSharedValue(0);
-  const cameraX = useSharedValue(0);
-  const cameraY = useSharedValue(0);
-
-  useEffect(() => {
-    fogOpacity.value = withRepeat(withTiming(0.62, { duration: 4200 }), -1, true);
-    fogShiftX.value = withRepeat(withTiming(10, { duration: 7000 }), -1, true);
-    bgScale.value = withRepeat(withTiming(1.08, { duration: 13000 }), -1, true);
-    cameraX.value = withRepeat(withTiming(1.8, { duration: 2800 }), -1, true);
-    cameraY.value = withRepeat(withTiming(1.2, { duration: 3600 }), -1, true);
-  }, [bgScale, cameraX, cameraY, fogOpacity, fogShiftX]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      flashOpacity.value = withSequence(
-        withTiming(0.38, { duration: 90 }),
-        withTiming(0.05, { duration: 90 }),
-        withTiming(0.24, { duration: 110 }),
-        withTiming(0, { duration: 220 })
-      );
-    }, 5200);
-
-    return () => clearInterval(timer);
-  }, [flashOpacity]);
-
-  const fogStyle = useAnimatedStyle(() => ({
-    opacity: fogOpacity.value,
-    transform: [{ translateX: fogShiftX.value }],
-  }));
-
-  const bgStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: bgScale.value }],
-  }));
-
-  const flashStyle = useAnimatedStyle(() => ({
-    opacity: flashOpacity.value,
-  }));
-
-  const sceneStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: cameraX.value }, { translateY: cameraY.value }],
-  }));
 
   const connectAndSign = useCallback(async () => {
     setLoading(true);
@@ -161,21 +111,11 @@ export default function LoginScreen() {
   }, [navigation]);
 
   return (
-    <Animated.View style={[styles.bg, sceneStyle]}>
-      <Animated.Image
-        source={require("../../assets/images/SOLUS  CITY SCREEN.png")}
-        style={[styles.bgImage, bgStyle]}
-      />
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" />
-        <RainOverlay />
-        <Animated.Image
-          source={require("../../assets/effects/fog.png")}
-          style={[styles.fog, fogStyle]}
-        />
-        <View style={styles.overlay} />
-        <Animated.View pointerEvents="none" style={[styles.lightning, flashStyle]} />
-        <View style={styles.content}>
+    <ImageBackground source={LOGIN_BACKGROUND} style={styles.bgImage} resizeMode="cover">
+      <View style={styles.bgOverlay}>
+        <SafeAreaView style={styles.container}>
+          <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" />
+          <View style={styles.content}>
           <View style={styles.logoBox}>
             <Image source={require("../../assets/images/app_icon.png")} style={styles.logoImage} />
           </View>
@@ -209,55 +149,36 @@ export default function LoginScreen() {
 
           {error && <Text style={styles.errorText}>{error}</Text>}
 
-          <NeonGlow>
-            <Pressable
-              style={({ pressed }) => [styles.button, loading && styles.buttonDisabled, pressed && { opacity: 0.75 }]}
-              onPress={connectAndSign}
-              disabled={loading}
-            >
-              {loading ? (
-                <LoadingSpinner size={16} color="#9945FF" />
-              ) : (
-                <Text style={styles.buttonText}>CONNECT WALLET</Text>
-              )}
-            </Pressable>
-          </NeonGlow>
-          <Text style={styles.footer}>Powered by Solana</Text>
-        </View>
-      </SafeAreaView>
-    </Animated.View>
+          <Pressable
+            style={({ pressed }) => [styles.button, loading && styles.buttonDisabled, pressed && { opacity: 0.75 }]}
+            onPress={connectAndSign}
+            disabled={loading}
+          >
+            {loading ? (
+              <LoadingSpinner size={16} color="#9945FF" />
+            ) : (
+              <Text style={styles.buttonText}>CONNECT WALLET</Text>
+            )}
+          </Pressable>
+            <Text style={styles.footer}>Powered by Solana</Text>
+          </View>
+        </SafeAreaView>
+      </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: {
-    flex: 1,
-    backgroundColor: "#0a0a0a",
-    overflow: "hidden",
-  },
   bgImage: {
-    ...StyleSheet.absoluteFillObject,
-    width: "112%",
-    height: "112%",
-    left: "-6%",
-    top: "-6%",
-    resizeMode: "cover",
+    flex: 1,
+  },
+  bgOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
   container: {
     flex: 1,
     backgroundColor: "transparent",
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(8,8,8,0.48)",
-  },
-  lightning: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#b8e3ff",
-  },
-  fog: {
-    ...StyleSheet.absoluteFillObject,
-    resizeMode: "cover",
   },
   content: {
     flex: 1,

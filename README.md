@@ -376,7 +376,6 @@ Server (`solus-city-server/package.json`):
 
 Mobile (`soluscitymobile/package.json`):
 - `npm run android`
-- `npm run ios`
 - `npm run start`
 - `npm run lint`
 - `npm run test`

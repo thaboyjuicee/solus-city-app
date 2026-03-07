@@ -39,6 +39,7 @@ export default async function targetsRoutes(
         where: {
           rp: { gte: rpMin, lte: rpMax },
           shieldUntil: { lte: now },
+          hospitalUntil: { lte: now },
           userId: { notIn: Array.from(excludedIds) },
         },
         include: { user: true },

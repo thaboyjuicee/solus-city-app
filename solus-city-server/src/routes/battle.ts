@@ -2,7 +2,16 @@ import { FastifyInstance } from "fastify";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth";
-import { applyIncome, applyEnergy, applyNerve, applyHospitalRecovery, clamp, computeCombatStats, isInHospital, processLevelUp } from "../lib/game";
+import {
+  applyIncome,
+  applyEnergy,
+  applyNerve,
+  applyHospitalRecovery,
+  clamp,
+  computeCombatStats,
+  isInHospital,
+  processLevelUp,
+} from "../lib/game";
 import {
   LOOT_PERCENT,
   LOOT_CAP,
@@ -18,9 +27,8 @@ import {
 import { buildNpcForPlayer, NPC_POOL } from "../lib/npcs";
 
 const attackBody = z.object({
-  targetId: z.string().min(1).optional(),
-  targetUserId: z.string().min(1).optional(),
-  targetType: z.enum(["player", "npc"]).optional(),
+  targetId: z.string().min(1),
+  targetType: z.enum(["player", "npc"]),
 });
 
 function computeHospitalResult(hospitalizedTarget: boolean, hospitalizedSelf: boolean): string {
@@ -42,7 +50,7 @@ export default async function battleRoutes(
       return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
     }
 
-    const targetId = parsed.data.targetId ?? parsed.data.targetUserId;
+    const targetId = parsed.data.targetId;
     const targetTypeHint = parsed.data.targetType;
     if (!targetId) {
       return reply.status(400).send({ error: "targetId is required" });
@@ -89,7 +97,7 @@ export default async function battleRoutes(
       const attackerStats = await computeCombatStats(userId, prisma);
       const attackerAP = attackerStats.totalStats.ap;
 
-      const isNpc = targetTypeHint === "npc" || NPC_POOL.some((n) => n.id === targetId);
+      const isNpc = targetTypeHint === "npc";
 
       let opponentId: string;
       let opponentName: string;
@@ -99,6 +107,7 @@ export default async function battleRoutes(
       let defenderCash: number;
       let defenderHealth: number;
       let defenderHospitalUntil = new Date("1970-01-01T00:00:00.000Z");
+      let updatedDefenderHospitalUntil = new Date("1970-01-01T00:00:00.000Z");
       let defenderProfileUserId: string | null = null;
       let defIncomeUpdate: Record<string, unknown> = {};
       let defEnergyUpdate: Record<string, unknown> = {};
@@ -126,6 +135,9 @@ export default async function battleRoutes(
         if (defenderProfile.shieldUntil > now) {
           return reply.status(400).send({ error: "Target is shielded" });
         }
+        if (isInHospital(defenderProfile)) {
+          return reply.status(400).send({ error: "Target is in hospital" });
+        }
 
         const cooldown = await prisma.attackCooldown.findUnique({
           where: { attackerId_defenderId: { attackerId: userId, defenderId: targetId } },
@@ -148,10 +160,14 @@ export default async function battleRoutes(
         opponentDP = defenderStats.totalStats.dp;
         defenderCash = updatedDefender.cash;
         defenderHealth = updatedDefender.health;
+        updatedDefenderHospitalUntil = updatedDefender.hospitalUntil;
         defenderHospitalUntil = updatedDefender.hospitalUntil;
         defenderProfileUserId = targetId;
       } else {
-        const template = NPC_POOL.find((n) => n.id === targetId) ?? NPC_POOL[0];
+        const template = NPC_POOL.find((n) => n.id === targetId);
+        if (!template) {
+          return reply.status(400).send({ error: "Invalid NPC target" });
+        }
         const npc = buildNpcForPlayer(updatedAttacker.level, updatedAttacker.rp, template);
 
         opponentId = npc.id;
@@ -183,8 +199,15 @@ export default async function battleRoutes(
       const attackerHospitalUntil = attackerHospitalized
         ? new Date(now.getTime() + damageTaken * HOSPITAL_MINUTES_PER_DMG * 60 * 1000)
         : updatedAttacker.hospitalUntil;
-      const computedDefHospitalUntil = defenderHospitalized
-        ? new Date(now.getTime() + damageDealt * HOSPITAL_MINUTES_PER_DMG * 60 * 1000)
+      const computedDefHospitalUntil = defenderProfileUserId
+        ? defenderHospitalized
+          ? new Date(
+            Math.max(
+              updatedDefenderHospitalUntil.getTime(),
+              now.getTime() + damageDealt * HOSPITAL_MINUTES_PER_DMG * 60 * 1000
+            )
+          )
+          : updatedDefenderHospitalUntil
         : defenderHospitalUntil;
 
       let loot = 0;
