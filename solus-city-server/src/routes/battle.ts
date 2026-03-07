@@ -82,7 +82,11 @@ export default async function battleRoutes(
       }
 
       if (isInHospital(attackerProfile)) {
-        return reply.status(400).send({ error: "You are in the hospital" });
+        return reply.status(400).send({
+          code: "IN_HOSPITAL",
+          error: "You are in the hospital",
+          recoverAt: attackerProfile.hospitalUntil.toISOString(),
+        });
       }
 
       const atkIncomeUpdate = applyIncome(attackerProfile);

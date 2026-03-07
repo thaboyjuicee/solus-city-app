@@ -26,6 +26,22 @@ interface AttackLogEntry {
   revengeAvailable: boolean;
 }
 
+function formatHospitalMessage(recoverAt?: string) {
+  if (!recoverAt) return "You are in the hospital.";
+
+  const msUntil = new Date(recoverAt).getTime() - Date.now();
+  const minsUntil = Math.ceil(Math.max(0, msUntil) / 60000);
+  const timeString = new Date(recoverAt).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (minsUntil <= 0) {
+    return "You are in the hospital. It should clear automatically.";
+  }
+  return `You are in hospital. You can attack again in about ${minsUntil} minute${minsUntil === 1 ? "" : "s"} (until ${timeString}).`;
+}
+
 function timeAgo(ts: string): string {
   const diffMs = Date.now() - new Date(ts).getTime();
   const mins = Math.floor(diffMs / 60000);
@@ -62,7 +78,11 @@ export default function AttackLogsScreen() {
       const res = await api.post("/battle/attack", { targetId: entry.revengeTargetId, targetType: "player" });
       navigation.navigate("BattleResult", { result: res.data });
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Revenge failed";
+      const data = (err as { response?: { data?: { error?: string; code?: string; recoverAt?: string } } })?.response?.data;
+      const msg =
+        data?.code === "IN_HOSPITAL"
+          ? formatHospitalMessage(data.recoverAt)
+          : data?.error ?? "Revenge failed";
       Alert.alert("Revenge failed", msg);
     } finally {
       setRevengeBusy((prev) => ({ ...prev, [entry.id]: false }));

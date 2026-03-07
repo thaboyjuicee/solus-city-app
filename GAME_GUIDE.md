@@ -266,6 +266,7 @@ On failure, you earn **half the XP** (floored): e.g., Heist failure = 37 XP.
 - When health drops to **0** in battle, you are hospitalized.
 - Hospital duration = `damage_taken × 1 minute`.
 - While hospitalized: **cannot attack, train, or commit crimes**.
+- If a blocked action is attempted, the server now returns `IN_HOSPITAL` and a `recoverAt` timestamp so UI can show the exact recovery time.
 - Hospital time ranges from **15–40 minutes** (based on damage dealt).
 
 ### New Account Shield

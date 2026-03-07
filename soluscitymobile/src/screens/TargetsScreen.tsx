@@ -40,6 +40,23 @@ interface Target {
   flavor?: string;
 }
 
+function formatHospitalMessage(recoverAt?: string) {
+  if (!recoverAt) return "You are in the hospital.";
+
+  const msUntil = new Date(recoverAt).getTime() - Date.now();
+  const minsUntil = Math.ceil(Math.max(0, msUntil) / 60000);
+
+  const timeString = new Date(recoverAt).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (minsUntil <= 0) {
+    return "You are in the hospital. It should clear automatically.";
+  }
+  return `You are in hospital. You can attack again in about ${minsUntil} minute${minsUntil === 1 ? "" : "s"} (until ${timeString}).`;
+}
+
 function StatusBadge({ target }: { target: Target }) {
   const color = target.shieldActive ? "#1e88e5" : target.inHospital ? "#ef5350" : "#66bb6a";
   const bg = target.shieldActive ? "#1e88e520" : target.inHospital ? "#ef535020" : "#66bb6a20";
@@ -78,12 +95,21 @@ export default function TargetsScreen() {
   useFocusEffect(useCallback(() => { fetchData(); }, [fetchData]));
 
   const attack = async (target: Target) => {
+    if (profile?.inHospital) {
+      Alert.alert("Attack blocked", formatHospitalMessage(profile.hospitalUntil));
+      return;
+    }
+
     setAttacking((prev) => ({ ...prev, [target.id]: true }));
     try {
       const res = await api.post("/battle/attack", { targetId: target.id, targetType: target.type });
       navigation.navigate("BattleResult", { result: res.data as BattleResult });
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Attack failed";
+      const data = (err as { response?: { data?: { error?: string; code?: string; recoverAt?: string } } })?.response?.data;
+      const msg =
+        data?.code === "IN_HOSPITAL"
+          ? formatHospitalMessage(data.recoverAt)
+          : data?.error ?? "Attack failed";
       Alert.alert("Attack failed", msg);
     } finally {
       setAttacking((prev) => ({ ...prev, [target.id]: false }));
@@ -138,22 +164,25 @@ export default function TargetsScreen() {
               <Text style={styles.dpChip}>DP {target.defensePower ?? target.dp ?? 0}</Text>
             </View>
             {target.flavor ? <Text style={styles.flavorText}>{target.flavor}</Text> : null}
-            <Pressable
+              <Pressable
               style={({ pressed }) => [
                 styles.attackBtn,
-                (attacking[target.id] || target.shieldActive) && styles.attackBtnDisabled,
+                (attacking[target.id] || target.shieldActive || profile?.inHospital) && styles.attackBtnDisabled,
                 pressed && { opacity: 0.75 },
               ]}
               onPress={() => attack(target)}
-              disabled={attacking[target.id] || target.shieldActive}
+              disabled={attacking[target.id] || target.shieldActive || profile?.inHospital}
             >
               {attacking[target.id] ? (
                 <LoadingSpinner size={16} color="#ef5350" />
               ) : (
                 <View style={styles.attackBtnInner}>
-                  <Swords size={12} color={target.shieldActive ? "#555" : "#ef5350"} />
+                  <Swords
+                    size={12}
+                    color={target.shieldActive || profile?.inHospital ? "#555" : "#ef5350"}
+                  />
                   <Text style={[styles.attackBtnText, target.shieldActive && { color: "#555" }]}>
-                    {target.shieldActive ? "SHIELDED" : "ATTACK"}
+                    {target.shieldActive ? "SHIELDED" : profile?.inHospital ? "HOSPITAL" : "ATTACK"}
                   </Text>
                 </View>
               )}

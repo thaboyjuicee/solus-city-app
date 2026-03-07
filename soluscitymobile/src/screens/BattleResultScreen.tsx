@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, Pressable, StyleSheet, ScrollView, StatusBar, ImageBackground } from "react-native";
+import { View, Text, Pressable, StyleSheet, ScrollView, StatusBar, ImageBackground, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -12,6 +12,22 @@ import LoadingSpinner from "../components/LoadingSpinner";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "BattleResult">;
 type Route = RouteProp<RootStackParamList, "BattleResult">;
+
+function formatHospitalMessage(recoverAt?: string) {
+  if (!recoverAt) return "You are in the hospital.";
+
+  const msUntil = new Date(recoverAt).getTime() - Date.now();
+  const minsUntil = Math.ceil(Math.max(0, msUntil) / 60000);
+  const timeString = new Date(recoverAt).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (minsUntil <= 0) {
+    return "You are in the hospital. It should clear automatically.";
+  }
+  return `You are in hospital. You can attack again in about ${minsUntil} minute${minsUntil === 1 ? "" : "s"} (until ${timeString}).`;
+}
 
 export default function BattleResultScreen() {
   const navigation = useNavigation<Nav>();
@@ -29,6 +45,15 @@ export default function BattleResultScreen() {
     try {
       const res = await api.post("/battle/attack", { targetId: result.opponent.id, targetType: "npc" });
       navigation.replace("BattleResult", { result: res.data });
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: { error?: string; code?: string; recoverAt?: string } } })?.response?.data;
+      const msg = data?.code === "IN_HOSPITAL" && data?.recoverAt
+        ? formatHospitalMessage(data.recoverAt)
+        : data?.error ?? "Could not attack again";
+      const msUntil = data?.code === "IN_HOSPITAL" && data.recoverAt
+        ? Math.ceil(Math.max(0, new Date(data.recoverAt).getTime() - Date.now()) / 60000)
+        : 0;
+      Alert.alert("Attack failed", msUntil > 0 ? `You are in the hospital. Attack again in about ${msUntil} minute${msUntil === 1 ? "" : "s"}.` : msg);
     } finally {
       setAttackingAgain(false);
     }

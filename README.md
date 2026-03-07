@@ -214,6 +214,7 @@ Protected routes (JWT required):
 - `POST /shop/buy`
 - `GET /targets`
 - `POST /battle/attack`
+  - Returns `400 {"code":"IN_HOSPITAL","error":"You are in the hospital","recoverAt":"<ISO datetime>"}` when hospital timer is active.
 - `GET /logs/attacks`
 - `GET /leaderboard`
 - `POST /syndicates`
@@ -322,6 +323,7 @@ Highlights:
 - Battle win chance: `attackerAP / (attackerAP + defenderDP)`.
 - Loot on win: `min(defenderCash * 0.08, 5000)`.
 - Cooldown: 10 minutes for same attacker->defender pair.
+- Hospital lockout: if your `hospitalUntil` is in the future, attacks are blocked and `POST /battle/attack` returns `IN_HOSPITAL` plus `recoverAt` for client messaging.
 - Gym: costs energy, grants stat gain + XP, happiness can increase gain.
 - Crimes: costs nerve, success roll against crime success rate.
 - Level-up: XP threshold scales with level (`XP_PER_LEVEL * level`) and increases max health.

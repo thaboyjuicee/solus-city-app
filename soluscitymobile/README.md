@@ -43,6 +43,10 @@ Edit `src/config.ts` if needed:
 - Emulator: `http://10.0.2.2:3000`
 - Physical device: `http://<your-lan-ip>:3000`
 
+Behavior updates:
+- The client blocks attack actions when `profile.inHospital` is true and shows an estimate of time to recover.
+- If any attack call still hits the server while hospitalized, the response includes `code: "IN_HOSPITAL"` and `recoverAt` and is shown as a friendly message.
+
 ## Scripts
 
 - `npm run android` - Run Android app

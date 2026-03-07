@@ -204,6 +204,11 @@ Response includes:
 - loot/RP/XP deltas
 - updated attacker profile snapshot
 
+Validation/error:
+- On success: normal battle payload.
+- If attacker is hospitalized, response is:
+  - `400 {"code":"IN_HOSPITAL","error":"You are in the hospital","recoverAt":"<ISO datetime>"}`
+
 ## Data Model Summary
 
 Main tables:
@@ -248,6 +253,7 @@ Seed file:
   - `500 {"error":"Internal server error"}`
 - Request validation failures return `400` with concise messages.
 - Auth middleware returns `401` for missing/invalid token.
+- Battle-specific `400` can return `code: "IN_HOSPITAL"` with a `recoverAt` ISO datetime when action is attempted while hospitalized.
 
 ## Development Notes
 
