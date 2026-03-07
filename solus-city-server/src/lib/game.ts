@@ -161,8 +161,8 @@ export function processLevelUp(profile: Profile): Partial<Profile> {
 
 /**
  * Compute AP and DP for a user.
- * AP = BASE_ATK + strength + sum(item.atk * inventory.qty)
- * DP = BASE_DEF + defense + sum(item.def * inventory.qty)
+ * AP = BASE_ATK + strength + floor(speed / 2) + sum(item.atk * inventory.qty) + speed item bonus / 2
+ * DP = BASE_DEF + defense + floor(dexterity / 2) + sum(item.def * inventory.qty) + dexterity item bonus / 2
  */
 export async function computeAPDP(
   userId: string,
@@ -204,10 +204,12 @@ export async function computeCombatStats(
   const member = await prisma.syndicateMember.findUnique({ where: { userId } });
   const buffMultiplier = member ? 1 + SYNDICATE_AP_BUFF : 1;
 
-  const baseAp = BASE_ATK + baseStrength;
-  const baseDp = BASE_DEF + baseDefense;
-  const totalAp = Math.round((baseAp + atkBonus) * buffMultiplier);
-  const totalDp = baseDp + defBonus;
+  const speedApBonus = Math.floor(speedBonus / 2);
+  const dexDpBonus = Math.floor(dexBonus / 2);
+  const baseAp = BASE_ATK + baseStrength + Math.floor(baseSpeed / 2);
+  const baseDp = BASE_DEF + baseDefense + Math.floor(baseDexterity / 2);
+  const totalAp = Math.round((baseAp + atkBonus + speedApBonus) * buffMultiplier);
+  const totalDp = baseDp + defBonus + dexDpBonus;
 
   return {
     baseStats: {
@@ -223,8 +225,8 @@ export async function computeCombatStats(
       def: defBonus,
       speed: speedBonus,
       dex: dexBonus,
-      ap: atkBonus,
-      dp: defBonus,
+      ap: atkBonus + speedApBonus,
+      dp: defBonus + dexDpBonus,
     },
     totalStats: {
       strength: baseStrength,
