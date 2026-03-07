@@ -14,6 +14,8 @@ import {
   processLevelUp,
 } from "../lib/game";
 import {
+  BATTLE_DAMAGE_MAX,
+  BATTLE_DAMAGE_MIN,
   LOOT_PERCENT,
   LOOT_CAP,
   RP_WIN_BASE,
@@ -21,8 +23,15 @@ import {
   RP_WIN_CLAMP_MAX,
   RP_LOSS,
   COOLDOWN_MINUTES,
-  BATTLE_DAMAGE_MIN,
-  BATTLE_DAMAGE_MAX,
+  CRIT_CHANCE_BASE,
+  CRIT_CHANCE_MIN,
+  CRIT_CHANCE_MAX,
+  CRIT_DAMAGE_MULTIPLIER,
+  CRIT_XP_BONUS,
+  EVASION_CHANCE_BASE,
+  EVASION_CHANCE_MIN,
+  EVASION_CHANCE_MAX,
+  EVASION_XP_REWARD,
   HOSPITAL_MINUTES_PER_DMG,
 } from "../lib/constants";
 import { buildNpcForPlayer, NPC_POOL } from "../lib/npcs";
@@ -37,6 +46,28 @@ function computeHospitalResult(hospitalizedTarget: boolean, hospitalizedSelf: bo
   if (hospitalizedTarget) return "target";
   if (hospitalizedSelf) return "self";
   return "none";
+}
+
+function computeEvasionChance(
+  attackerSpeed: number,
+  attackerDex: number,
+  defenderSpeed: number,
+  defenderDex: number
+): number {
+  const advantage = (defenderSpeed + defenderDex) - (attackerSpeed + attackerDex);
+  const rawChance = EVASION_CHANCE_BASE + advantage / 600;
+  return clamp(rawChance, EVASION_CHANCE_MIN, EVASION_CHANCE_MAX);
+}
+
+function computeCritChance(
+  attackerSpeed: number,
+  attackerDex: number,
+  defenderSpeed: number,
+  defenderDex: number
+): number {
+  const advantage = (attackerSpeed + attackerDex) - (defenderSpeed + defenderDex);
+  const rawChance = CRIT_CHANCE_BASE + advantage / 700;
+  return clamp(rawChance, CRIT_CHANCE_MIN, CRIT_CHANCE_MAX);
 }
 
 export default async function battleRoutes(
@@ -102,6 +133,8 @@ export default async function battleRoutes(
 
       const attackerStats = await computeCombatStats(userId, prisma);
       const attackerAP = attackerStats.totalStats.ap;
+      const attackerSpeed = attackerStats.totalStats.speed;
+      const attackerDexterity = attackerStats.totalStats.dexterity;
 
       const isNpc = targetTypeHint === "npc";
 
@@ -110,6 +143,8 @@ export default async function battleRoutes(
       let opponentLevel: number;
       let opponentRp: number;
       let opponentDP: number;
+      let opponentSpeed: number;
+      let opponentDexterity: number;
       let defenderCash: number;
       let defenderHealth: number;
       let defenderHospitalUntil = new Date("1970-01-01T00:00:00.000Z");
@@ -166,6 +201,8 @@ export default async function battleRoutes(
         opponentLevel = defenderProfile.level;
         opponentRp = defenderProfile.rp;
         opponentDP = defenderStats.totalStats.dp;
+        opponentSpeed = defenderStats.totalStats.speed;
+        opponentDexterity = defenderStats.totalStats.dexterity;
         defenderCash = updatedDefender.cash;
         defenderHealth = updatedDefender.health;
         updatedDefenderHospitalUntil = updatedDefender.hospitalUntil;
@@ -183,21 +220,70 @@ export default async function battleRoutes(
         opponentLevel = npc.level;
         opponentRp = npc.rp;
         opponentDP = npc.defensePower;
+        opponentSpeed = npc.speed;
+        opponentDexterity = npc.dexterity;
         defenderCash = npc.cash;
         defenderHealth = npc.health;
       }
 
       const pWin = attackerAP / (attackerAP + opponentDP);
       const roll = Math.random();
-      const win = roll < pWin;
+      const baseWin = roll < pWin;
 
       const baseDmg = BATTLE_DAMAGE_MIN + Math.floor(Math.random() * (BATTLE_DAMAGE_MAX - BATTLE_DAMAGE_MIN + 1));
       const winnerDmg = Math.floor(baseDmg * 0.3);
       const loserDmg = baseDmg;
 
-      const damageTaken = win ? winnerDmg : loserDmg;
-      const damageDealt = win ? loserDmg : winnerDmg;
+      let damageDealt = 0;
+      let damageTaken = 0;
+      let outcomeType: "win" | "loss" | "evaded" = baseWin ? "win" : "loss";
+      let criticalHit = false;
+      let evadeChance = 0;
+      let critChance = 0;
+      let evadeRoll = 0;
+      let critRoll = 0;
+      let loot = 0;
+      let rpChange = 0;
+      let xpGained = 0;
 
+      if (baseWin) {
+        evadeChance = computeEvasionChance(attackerSpeed, attackerDexterity, opponentSpeed, opponentDexterity);
+        evadeRoll = Math.random();
+        const evaded = evadeRoll < evadeChance;
+
+        if (evaded) {
+          outcomeType = "evaded";
+          xpGained = EVASION_XP_REWARD;
+          damageDealt = 0;
+          damageTaken = 0;
+          rpChange = 0;
+          loot = 0;
+        } else {
+          damageDealt = loserDmg;
+          damageTaken = winnerDmg;
+          critChance = computeCritChance(attackerSpeed, attackerDexterity, opponentSpeed, opponentDexterity);
+          critRoll = Math.random();
+          criticalHit = critRoll < critChance;
+          if (criticalHit) {
+            damageDealt = Math.floor(damageDealt * CRIT_DAMAGE_MULTIPLIER);
+          }
+
+          loot = Math.min(Math.round(defenderCash * LOOT_PERCENT), LOOT_CAP);
+          rpChange = Math.round(RP_WIN_BASE + clamp((opponentRp - updatedAttacker.rp) / 50, RP_WIN_CLAMP_MIN, RP_WIN_CLAMP_MAX));
+          xpGained = 15 + Math.floor(Math.random() * 10);
+          if (criticalHit) {
+            xpGained += CRIT_XP_BONUS;
+          }
+        }
+      } else {
+        damageDealt = winnerDmg;
+        damageTaken = loserDmg;
+        rpChange = RP_LOSS;
+        xpGained = 5;
+      }
+
+      const win = outcomeType === "win";
+      const evaded = outcomeType === "evaded";
       const newAttackerHealth = Math.max(0, updatedAttacker.health - damageTaken);
       const newDefenderHealth = Math.max(0, defenderHealth - damageDealt);
 
@@ -218,19 +304,6 @@ export default async function battleRoutes(
           : updatedDefenderHospitalUntil
         : defenderHospitalUntil;
 
-      let loot = 0;
-      let rpChange = 0;
-      let xpGained = 0;
-
-      if (win) {
-        loot = Math.min(Math.round(defenderCash * LOOT_PERCENT), LOOT_CAP);
-        rpChange = Math.round(RP_WIN_BASE + clamp((opponentRp - updatedAttacker.rp) / 50, RP_WIN_CLAMP_MIN, RP_WIN_CLAMP_MAX));
-        xpGained = 15 + Math.floor(Math.random() * 10);
-      } else {
-        rpChange = RP_LOSS;
-        xpGained = 5;
-      }
-
       const newAttackerRp = Math.max(0, updatedAttacker.rp + rpChange);
       const newXp = updatedAttacker.xp + xpGained;
       const levelResult = processLevelUp({ ...updatedAttacker, xp: newXp });
@@ -244,13 +317,13 @@ export default async function battleRoutes(
           prisma.profile.update({
             where: { userId },
             data: {
-                ...atkIncomeUpdate,
-                ...atkEnergyUpdate,
-                ...atkNerveUpdate,
-                ...atkHappinessUpdate,
-                cash: updatedAttacker.cash + loot,
-                rp: newAttackerRp,
-                energy: updatedAttacker.energy - 1,
+              ...atkIncomeUpdate,
+              ...atkEnergyUpdate,
+              ...atkNerveUpdate,
+              ...atkHappinessUpdate,
+              cash: updatedAttacker.cash + loot,
+              rp: newAttackerRp,
+              energy: updatedAttacker.energy - 1,
               health: newAttackerHealth,
               hospitalUntil: attackerHospitalUntil,
               xp: levelResult.xp ?? newXp,
@@ -335,24 +408,29 @@ export default async function battleRoutes(
           }),
         ]);
       }
-      const hospitalResult = computeHospitalResult(defenderHospitalized, attackerHospitalized);
 
+      const hospitalResult = computeHospitalResult(defenderHospitalized, attackerHospitalized);
       const attackerName = attackerProfile.name || "You";
+
+      const attackerAttackType = evaded ? "attack_evaded" : isNpc ? "attacked_npc" : win ? "attack_win" : "attack_loss";
+      const attackerAttackMessage = evaded
+        ? `Attacked ${opponentName}, but they evaded.`
+        : win
+          ? `Attacked ${opponentName} and won. Looted $${loot.toLocaleString()}`
+          : `Attacked ${opponentName} and lost.`;
 
       await prisma.eventLog.create({
         data: {
           userId,
-          type: isNpc ? "attacked_npc" : win ? "attack_win" : "attack_loss",
-          message: win
-            ? `Attacked ${opponentName} and won. Looted $${loot.toLocaleString()}`
-            : `Attacked ${opponentName} and lost.`,
+          type: attackerAttackType,
+          message: attackerAttackMessage,
         },
       });
 
       await prisma.attackLog.create({
         data: {
           userId,
-          type: isNpc ? "attacked_npc" : win ? "attack_win" : "attack_loss",
+          type: attackerAttackType,
           attackerId: userId,
           defenderId: defenderProfileUserId,
           attackerName,
@@ -371,26 +449,32 @@ export default async function battleRoutes(
       });
 
       if (defenderProfileUserId) {
+        const defenderLogType = evaded ? "attacked_by_player_evaded" : "attacked_by_player";
+        const defenderResult = evaded ? "win" : win ? "loss" : "win";
+        const defenderMessage = evaded
+          ? `${attackerName} attacked you and you evaded.`
+          : win
+            ? `${attackerName} attacked you and stole $${loot.toLocaleString()}`
+            : `${attackerName} attacked you and lost`;
+
         await prisma.eventLog.create({
           data: {
             userId: defenderProfileUserId,
             type: "attacked",
-            message: win
-              ? `${attackerName} attacked you and stole $${loot.toLocaleString()}`
-              : `${attackerName} attacked you and lost`,
+            message: defenderMessage,
           },
         });
 
         await prisma.attackLog.create({
           data: {
             userId: defenderProfileUserId,
-            type: "attacked_by_player",
+            type: defenderLogType,
             attackerId: userId,
             defenderId: defenderProfileUserId,
             attackerName,
             defenderName: opponentName,
             targetType: "player",
-            result: win ? "loss" : "win",
+            result: defenderResult,
             damageDealt: damageTaken,
             damageTaken: damageDealt,
             loot: -loot,
@@ -431,6 +515,7 @@ export default async function battleRoutes(
         },
         result: win ? "win" : "loss",
         win,
+        outcomeType: evaded ? "evaded" : win ? "win" : "loss",
         loot,
         rpChange,
         xpGained,
@@ -438,6 +523,11 @@ export default async function battleRoutes(
         defenderDP: opponentDP,
         pWin: Math.round(pWin * 1000) / 1000,
         roll: Math.round(roll * 1000) / 1000,
+        criticalHit,
+        evadeChance: Math.round(evadeChance * 1000) / 1000,
+        evadeRoll: Math.round(evadeRoll * 1000) / 1000,
+        critChance: Math.round(critChance * 1000) / 1000,
+        critRoll: Math.round(critRoll * 1000) / 1000,
         damageDealt,
         damageTaken,
         hospitalizedTarget: defenderHospitalized,

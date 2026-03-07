@@ -34,6 +34,15 @@ export const TARGET_COUNT = 10;           // How many targets to return
 export const BATTLE_DAMAGE_MIN = 15;      // Minimum health damage dealt
 export const BATTLE_DAMAGE_MAX = 40;      // Maximum health damage dealt
 export const HOSPITAL_MINUTES_PER_DMG = 1; // Hospital time per damage dealt
+export const EVASION_CHANCE_BASE = 0.05;  // Base evade chance
+export const EVASION_CHANCE_MIN = 0.02;   // Minimum evade chance
+export const EVASION_CHANCE_MAX = 0.24;   // Maximum evade chance
+export const CRIT_CHANCE_BASE = 0.08;     // Base critical chance
+export const CRIT_CHANCE_MIN = 0.03;      // Minimum critical chance
+export const CRIT_CHANCE_MAX = 0.25;      // Maximum critical chance
+export const CRIT_DAMAGE_MULTIPLIER = 1.8; // Critical damage multiplier
+export const CRIT_XP_BONUS = 2;           // XP bonus on critical hit
+export const EVASION_XP_REWARD = 3;       // XP reward when your hit is evaded
 
 // --- Shop ---
 export const MAX_BUY_QTY = 100;           // Max units per purchase

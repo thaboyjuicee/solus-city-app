@@ -47,6 +47,7 @@ export type MoreStackParamList = {
 export interface BattleResult {
   battleId: string;
   result: "win" | "loss";
+  outcomeType?: "win" | "loss" | "evaded";
   opponent: {
     id: string;
     type: "player" | "npc";
@@ -61,6 +62,11 @@ export interface BattleResult {
   defenderDP: number;
   pWin: number;
   roll: number;
+  criticalHit?: boolean;
+  evadeChance?: number;
+  evadeRoll?: number;
+  critChance?: number;
+  critRoll?: number;
   damageDealt: number;
   damageTaken: number;
   hospitalizedTarget?: boolean;

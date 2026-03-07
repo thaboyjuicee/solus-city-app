@@ -65,24 +65,62 @@ export default function BattleResultScreen() {
       <ImageBackground source={TEXTURE} style={styles.texture} imageStyle={styles.textureImage} />
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <ImageBackground source={ARENA_IMG} style={styles.heroImage} imageStyle={styles.heroImageStyle}>
+        <ImageBackground source={ARENA_IMG} style={styles.heroImage} imageStyle={styles.heroImageStyle}>
             <LinearGradient colors={["transparent", "#0a0a0a"]} style={styles.heroGradient} />
             <View style={styles.heroTextWrap}>
-              <Text style={styles.heroTitle}>{result.win ? "VICTORY REPORT" : "BATTLE REPORT"}</Text>
+              <Text style={styles.heroTitle}>
+                {result.outcomeType === "evaded" ? "EVADE REPORT" : result.win ? "VICTORY REPORT" : "BATTLE REPORT"}
+              </Text>
               <Text style={styles.heroSubtitle}>{result.opponent?.name} ({result.opponent?.type?.toUpperCase()})</Text>
             </View>
           </ImageBackground>
         </View>
-        <Swords size={40} color={result.win ? "#66bb6a" : "#ef5350"} style={styles.icon} />
-        <Text style={[styles.outcome, result.win ? styles.win : styles.loss]}>
-          {result.win ? "VICTORY" : "DEFEAT"}
+        <Swords
+          size={40}
+          color={
+            result.outcomeType === "evaded"
+              ? "#f9a825"
+              : result.win
+                ? "#66bb6a"
+                : "#ef5350"
+          }
+          style={styles.icon}
+        />
+        <Text
+          style={[
+            styles.outcome,
+            result.outcomeType === "evaded" ? styles.evade : result.win ? styles.win : styles.loss,
+          ]}
+        >
+          {result.outcomeType === "evaded" ? "EVADED" : result.win ? "VICTORY" : "DEFEAT"}
         </Text>
 
         {/* Loot & RP */}
         <View style={styles.card}>
-          <Row label="Loot" value={result.win ? `+$${result.loot.toLocaleString()}` : "$0"} highlight={result.win} />
+          <Row
+            label="Loot"
+            value={result.outcomeType === "evaded" ? "$0" : result.win ? `+$${result.loot.toLocaleString()}` : "$0"}
+            highlight={result.win}
+          />
           <Row label="RP Change" value={`${rpSign}${result.rpChange}`} highlight={result.rpChange > 0} negative={result.rpChange < 0} />
           <Row label="XP Gained" value={`+${result.xpGained}`} highlight />
+          <Row
+            label="Hit"
+            value={
+              result.outcomeType === "evaded"
+                ? "EVADED"
+                : result.criticalHit
+                  ? "CRITICAL"
+                  : "NORMAL"
+            }
+            highlight={result.criticalHit}
+          />
+          {result.outcomeType === "evaded" && (
+            <Row label="Evasion Chance" value={`${((result.evadeChance ?? 0) * 100).toFixed(1)}%`} />
+          )}
+          {result.criticalHit && (
+            <Row label="Critical Chance" value={`${((result.critChance ?? 0) * 100).toFixed(1)}%`} />
+          )}
           <Row label="Opponent" value={`${result.opponent?.name ?? "Unknown"} (${result.opponent?.type ?? "player"})`} />
         </View>
 
@@ -186,6 +224,7 @@ const styles = StyleSheet.create({
   rowValue: { color: "#eee", fontSize: 12, fontWeight: "700" },
   positive: { color: "#66bb6a" },
   negativeText: { color: "#ef5350" },
+  evade: { color: "#f9a825" },
   hospitalBadge: { marginTop: 8, padding: 8, borderRadius: 4, borderWidth: 1, borderColor: "#2e7d32", alignItems: "center", backgroundColor: "#66bb6a10" },
   hospitalText: { color: "#66bb6a", fontSize: 11, fontWeight: "700", letterSpacing: 1 },
   buttons: { flexDirection: "row", gap: 10, marginTop: 4 },

@@ -16,6 +16,7 @@ interface AttackLogEntry {
   defenderName: string;
   targetType: "player" | "npc";
   result: "win" | "loss";
+  outcomeType?: "win" | "loss" | "evaded";
   damageDealt: number;
   damageTaken: number;
   loot: number;
@@ -106,11 +107,22 @@ export default function AttackLogsScreen() {
         renderItem={({ item }) => (
           <View style={styles.card}>
             <View style={styles.rowTop}>
-              <Text style={[styles.badge, item.result === "win" ? styles.winBadge : styles.lossBadge]}>{item.result.toUpperCase()}</Text>
+              <Text
+                style={[
+                  styles.badge,
+                  item.outcomeType === "evaded"
+                    ? styles.evadeBadge
+                    : item.result === "win"
+                      ? styles.winBadge
+                      : styles.lossBadge,
+                ]}
+              >
+                {(item.outcomeType ?? item.result).toUpperCase()}
+              </Text>
               <Text style={styles.ts}>{timeAgo(item.createdAt)}</Text>
             </View>
             <Text style={styles.message}>
-              {item.type === "attacked_by_player"
+              {item.type === "attacked_by_player" || item.type === "attacked_by_player_evaded"
                 ? `${item.attackerName} attacked you`
                 : `You attacked ${item.defenderName}${item.targetType === "npc" ? " (NPC)" : ""}`}
             </Text>
@@ -145,6 +157,7 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
   badge: { fontSize: 9, fontWeight: "900", letterSpacing: 2, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, overflow: "hidden" },
   winBadge: { color: "#66bb6a", backgroundColor: "#66bb6a20" },
+  evadeBadge: { color: "#f9a825", backgroundColor: "#f9a82520" },
   lossBadge: { color: "#ef5350", backgroundColor: "#ef535020" },
   ts: { color: "#555", fontSize: 10, fontWeight: "700" },
   message: { color: "#ddd", fontSize: 12, marginBottom: 8 },

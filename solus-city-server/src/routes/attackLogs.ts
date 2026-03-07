@@ -22,6 +22,8 @@ export default async function attackLogsRoutes(
       const enriched = await Promise.all(
         logs.map(async (entry) => {
           let revengeAvailable = !!entry.revengeAvailable;
+          const outcomeType =
+            entry.type === "attack_evaded" || entry.type === "attacked_by_player_evaded" ? "evaded" : undefined;
 
           if (entry.targetType === "player" && entry.revengeTargetId && revengeAvailable) {
             const [targetProfile, cooldown] = await Promise.all([
@@ -51,6 +53,7 @@ export default async function attackLogsRoutes(
             defenderName: entry.defenderName,
             targetType: entry.targetType,
             result: entry.result,
+            outcomeType,
             damageDealt: entry.damageDealt,
             damageTaken: entry.damageTaken,
             loot: entry.loot,
