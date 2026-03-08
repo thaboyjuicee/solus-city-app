@@ -117,6 +117,16 @@ fastify.get("/", async (_request, _reply) => {
   };
 });
 
+// Some mobile wallet adapters may probe /null or /favicon.ico from identity metadata.
+// Return a tiny no-content response to avoid noisy 404s in edge logs.
+fastify.get("/null", async (_request, reply) => {
+  return reply.status(204).send();
+});
+
+fastify.get("/favicon.ico", async (_request, reply) => {
+  return reply.status(204).send();
+});
+
 // Register route plugins with shared prisma instance
 const pluginOpts = { prisma };
 fastify.register(authRoutes, pluginOpts);

@@ -74,6 +74,52 @@ type ChallengeResponse = {
   message: string;
 };
 
+function isTransientNetworkError(err: unknown): boolean {
+  if (axios.isAxiosError(err)) {
+    return !err.response;
+  }
+
+  if (err instanceof Error) {
+    const lower = err.message.toLowerCase();
+    return lower.includes("network request failed") || lower.includes("network error") || lower.includes("timeout");
+  }
+
+  return false;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function withNetworkRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  const delaysMs = [0, 450, 1000];
+  let lastErr: unknown;
+
+  for (let attempt = 0; attempt < delaysMs.length; attempt++) {
+    if (delaysMs[attempt] > 0) {
+      await sleep(delaysMs[attempt]);
+    }
+
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientNetworkError(err) || attempt === delaysMs.length - 1) {
+        throw err;
+      }
+
+      console.warn("LOGIN_NETWORK_RETRY", {
+        label,
+        attempt: attempt + 1,
+        nextDelayMs: delaysMs[attempt + 1] ?? 0,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  throw lastErr;
+}
+
 async function probeHealth(): Promise<void> {
   try {
     await api.get("/health");
@@ -235,7 +281,7 @@ export default function LoginScreen() {
 
       // --- HTTP call outside transact: get challenge nonce from server ---
       step = "auth_challenge";
-      const { message } = await challengeWithFallback(walletAddress);
+      const { message } = await withNetworkRetry("auth_challenge", async () => challengeWithFallback(walletAddress));
 
       // --- Transact #2: Reauthorize + sign the challenge message ---
       step = "wallet_sign";
@@ -259,11 +305,15 @@ export default function LoginScreen() {
 
       // --- HTTP call outside transact: verify signature and get JWT ---
       step = "auth_verify";
-      const verifyData = await verifyWithFallback({
-        wallet: walletAddress,
-        message,
-        signature,
-      });
+      // Let the app settle after wallet handoff before auth verify request.
+      await sleep(150);
+      const verifyData = await withNetworkRetry("auth_verify", async () =>
+        verifyWithFallback({
+          wallet: walletAddress,
+          message,
+          signature,
+        })
+      );
       const { token } = verifyData;
 
       // Temporary debug log: copy JWT for server smoke tests, then remove.
