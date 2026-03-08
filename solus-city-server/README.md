@@ -71,6 +71,8 @@ PORT=3000
 Notes:
 - `JWT_SECRET` defaults to `dev-secret-change-me` if missing, but you should always set it.
 - The mobile emulator reaches this API using `http://10.0.2.2:3000`.
+- For Railway deployment, set `DATABASE_URL` to the PostgreSQL URL provided by Railway and ensure it does not point to localhost.
+- For production, keep `JWT_SECRET` long and random in environment variables (not committed in `.env`).
 
 ## Setup
 

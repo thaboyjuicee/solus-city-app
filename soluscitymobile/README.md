@@ -40,8 +40,11 @@ npm run android
 
 Edit `src/config.ts` if needed:
 
-- Emulator: `http://10.0.2.2:3000`
-- Physical device: `http://<your-lan-ip>:3000`
+- Emulator (local): `http://10.0.2.2:3000`
+- Physical device (local LAN): `http://<your-lan-ip>:3000`
+- Production (Railway): `https://solus-city-app-production.up.railway.app`
+
+Keep `API_BASE_URL` and `APP_IDENTITY_URI` in sync in `src/config.ts` for release builds.
 
 Behavior updates:
 - The client blocks attack actions when `profile.inHospital` is true and shows an estimate of time to recover.

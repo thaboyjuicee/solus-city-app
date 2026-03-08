@@ -289,7 +289,7 @@ npm install
 
 ### Configure the Server URL
 
-By default, the app points to `http://10.0.2.2:3000` which is the Android emulator's way of reaching your computer's localhost. This should work without changes.
+By default, the app points to `http://10.0.2.2:3000` (emulator local setup) and this should work without changes.
 
 If you are running on a **physical phone** instead:
 1. Open `soluscitymobile\src\config.ts` in a text editor
@@ -480,6 +480,10 @@ If you see **"No emulators found"**, make sure the emulator is fully booted firs
 
 **Problem:** The app cannot reach the backend server.
 
+**Production (Railway) check:**
+- Open `https://<your-service>.up.railway.app/health` in a browser.
+- You should see: `{"status":"ok"}`.
+- If it does not load, the backend service is not healthy or not deployed to that URL.
 **Fix — if using an emulator:**
 - The URL must be `http://10.0.2.2:3000` (not `localhost`)
 - Check `soluscitymobile\src\config.ts` and confirm `API_BASE_URL = "http://10.0.2.2:3000"`
@@ -547,3 +551,4 @@ npm run db:migrate
 1. Open `solus-city-server\.env`
 2. Change `PORT=3000` to `PORT=3001`
 3. Update `soluscitymobile\src\config.ts` to match: `http://10.0.2.2:3001`
+

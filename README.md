@@ -198,6 +198,7 @@ From `solus-city-server/prisma/seed.ts`:
 Base URL:
 - Local server: `http://localhost:3000`
 - Android emulator from app: `http://10.0.2.2:3000`
+- Production (Railway): `https://solus-city-app-production.up.railway.app`
 
 Public routes:
 - `GET /health`
@@ -342,6 +343,7 @@ PORT=3000
 - `soluscitymobile/src/config.ts`
 - Emulator default: `http://10.0.2.2:3000`
 - Physical device: use `http://<your-lan-ip>:3000`
+- Production deployment: set `API_BASE_URL` and `APP_IDENTITY_URI` to your Railway service URL
 
 ## Local Development
 

@@ -19,11 +19,11 @@ import bs58 from "bs58";
 import { Swords, Dumbbell, Crosshair, Trophy } from "lucide-react-native";
 
 import { api, TOKEN_KEY } from "../api/client";
+import { APP_IDENTITY_URI } from "../config";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 const LOGIN_BACKGROUND = require("../../assets/images/SOLUS  CITY SCREEN.png");
-const APP_IDENTITY_URI = "https://solus-city-app-production.up.railway.app";
 const APP_IDENTITY_ICON = "favicon.ico";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Login">;
