@@ -158,7 +158,27 @@ function MoreStackScreen() {
       <MoreStack.Screen name="Shop" component={ShopScreen} />
       <MoreStack.Screen name="Leaderboard" component={LeaderboardScreen} />
       <MoreStack.Screen name="Profile" component={ProfileScreen} />
-      <MoreStack.Screen name="AttackLogs" component={AttackLogsScreen} options={{ title: "Attack Logs" }} />
+      <MoreStack.Screen
+        name="AttackLogs"
+        component={AttackLogsScreen}
+        options={({ navigation }) => ({
+          title: "Attack Logs",
+          headerLeft: () => (
+            <Pressable
+              style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4 }, pressed && { opacity: 0.7 }]}
+              onPress={() => {
+                if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  navigation.navigate("MoreMenu");
+                }
+              }}
+            >
+              <ChevronRight size={18} color="#eee" strokeWidth={1.8} style={{ transform: [{ rotate: "180deg" }] }} />
+            </Pressable>
+          ),
+        })}
+      />
       <MoreStack.Screen name="Syndicates" component={SyndicatesScreen} />
     </MoreStack.Navigator>
   );
