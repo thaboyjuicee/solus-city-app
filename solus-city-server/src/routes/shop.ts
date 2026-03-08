@@ -5,6 +5,17 @@ import { requireAuth } from "../lib/auth";
 import { applyIncome, applyHappiness, computeCombatStats } from "../lib/game";
 import { MAX_BUY_QTY } from "../lib/constants";
 
+class ShopRouteError extends Error {
+  status: number;
+  payload: { error: string };
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.payload = { error: message };
+  }
+}
+
 const buyBody = z.object({
   itemId: z.string().min(1),
   qty: z.number().int().min(1).max(MAX_BUY_QTY),
@@ -81,53 +92,56 @@ export default async function shopRoutes(
     const { itemId, qty } = parsed.data;
 
     try {
-      const [profile, item] = await Promise.all([
-        prisma.profile.findUnique({ where: { userId } }),
-        prisma.item.findUnique({ where: { id: itemId } }),
-      ]);
-
-      if (!profile) return reply.status(404).send({ error: "Profile not found" });
+      const item = await prisma.item.findUnique({ where: { id: itemId } });
       if (!item) return reply.status(404).send({ error: "Item not found" });
-      if (profile.level < item.levelRequirement) {
-        return reply.status(400).send({ error: `Requires level ${item.levelRequirement}` });
-      }
-
-      const existing = await prisma.inventory.findUnique({ where: { userId_itemId: { userId, itemId } } });
-      if (item.isUnique && (existing?.qty ?? 0) > 0) {
-        return reply.status(400).send({ error: "Unique item already owned" });
-      }
-
-      // Apply income before purchase
-      const incomeUpdate = applyIncome(profile);
-      const happinessUpdate = applyHappiness(profile);
-      const currentCash = profile.cash + (incomeUpdate.cash! - profile.cash);
-
       const totalCost = item.price * qty;
-      if (currentCash < totalCost) {
-        // Still persist the income update even if purchase fails
-        await prisma.profile.update({ where: { userId }, data: { ...incomeUpdate, ...happinessUpdate } });
-        return reply.status(400).send({ error: "Insufficient cash" });
-      }
 
-      // Deduct cash and upsert inventory in a transaction
-      const [updatedProfile] = await prisma.$transaction([
-        prisma.profile.update({
+      const updatedProfile = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "userId" FROM "Profile" WHERE "userId" = ${userId} FOR UPDATE`;
+
+        const profile = await tx.profile.findUnique({ where: { userId } });
+        if (!profile) {
+          throw new ShopRouteError(404, "Profile not found");
+        }
+        if (profile.level < item.levelRequirement) {
+          throw new ShopRouteError(400, `Requires level ${item.levelRequirement}`);
+        }
+
+        const existing = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId } } });
+        if (item.isUnique && (existing?.qty ?? 0) > 0) {
+          throw new ShopRouteError(400, "Unique item already owned");
+        }
+
+        const incomeUpdate = applyIncome(profile);
+        const happinessUpdate = applyHappiness({ ...profile, ...incomeUpdate });
+        const currentCash = profile.cash + (incomeUpdate.cash! - profile.cash);
+
+        if (currentCash < totalCost) {
+          await tx.profile.update({ where: { userId }, data: { ...incomeUpdate, ...happinessUpdate } });
+          throw new ShopRouteError(400, "Insufficient cash");
+        }
+
+        const updated = await tx.profile.update({
           where: { userId },
           data: { ...incomeUpdate, ...happinessUpdate, cash: currentCash - totalCost },
-        }),
-        prisma.inventory.upsert({
+        });
+
+        await tx.inventory.upsert({
           where: { userId_itemId: { userId, itemId } },
           update: { qty: { increment: qty } },
           create: { userId, itemId, qty },
-        }),
-        prisma.eventLog.create({
+        });
+
+        await tx.eventLog.create({
           data: {
             userId,
             type: item.category === "equipment" ? "bought_equipment" : "shop",
             message: `Bought ${qty}x ${item.name}`,
           },
-        }),
-      ]);
+        });
+
+        return updated;
+      });
 
       const afterStats = await computeCombatStats(userId, prisma);
 
@@ -151,6 +165,9 @@ export default async function shopRoutes(
         },
       });
     } catch (err) {
+      if (err instanceof ShopRouteError) {
+        return reply.status(err.status).send(err.payload);
+      }
       request.log.error(err, "/shop/buy error");
       return reply.status(500).send({ error: "Internal server error" });
     }

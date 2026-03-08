@@ -106,11 +106,14 @@ export default async function authRoutes(
         return reply.status(401).send({ error: "Signature verification failed" });
       }
 
-      // Clear nonce (single-use)
-      await prisma.profile.update({
-        where: { userId: user.id },
+      // Clear nonce atomically (single-use). If count is 0, another request already consumed it.
+      const consumed = await prisma.profile.updateMany({
+        where: { userId: user.id, pendingNonce },
         data: { pendingNonce: null },
       });
+      if (consumed.count !== 1) {
+        return reply.status(409).send({ error: "Challenge already used. Please request a new challenge." });
+      }
 
       const token = signToken({ userId: user.id, wallet });
       return reply.send({ token });

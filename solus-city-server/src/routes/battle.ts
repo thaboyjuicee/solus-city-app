@@ -1,5 +1,5 @@
 import { FastifyInstance } from "fastify";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "../lib/auth";
 import {
@@ -68,6 +68,60 @@ function computeCritChance(
   const advantage = (attackerSpeed + attackerDex) - (defenderSpeed + defenderDex);
   const rawChance = CRIT_CHANCE_BASE + advantage / 700;
   return clamp(rawChance, CRIT_CHANCE_MIN, CRIT_CHANCE_MAX);
+}
+
+class CooldownActiveError extends Error {
+  nextAttackTs: Date;
+
+  constructor(nextAttackTs: Date) {
+    super("Target on cooldown");
+    this.nextAttackTs = nextAttackTs;
+  }
+}
+
+async function reservePlayerCooldown(
+  tx: Prisma.TransactionClient,
+  attackerId: string,
+  defenderId: string,
+  now: Date,
+  nextAttackTs: Date
+): Promise<void> {
+  const updated = await tx.attackCooldown.updateMany({
+    where: {
+      attackerId,
+      defenderId,
+      nextAttackTs: { lte: now },
+    },
+    data: { nextAttackTs },
+  });
+
+  if (updated.count === 1) return;
+
+  try {
+    await tx.attackCooldown.create({ data: { attackerId, defenderId, nextAttackTs } });
+    return;
+  } catch {
+    const existing = await tx.attackCooldown.findUnique({
+      where: { attackerId_defenderId: { attackerId, defenderId } },
+    });
+
+    if (existing && existing.nextAttackTs > now) {
+      throw new CooldownActiveError(existing.nextAttackTs);
+    }
+
+    const retried = await tx.attackCooldown.updateMany({
+      where: {
+        attackerId,
+        defenderId,
+        nextAttackTs: { lte: now },
+      },
+      data: { nextAttackTs },
+    });
+
+    if (retried.count !== 1) {
+      throw new CooldownActiveError(existing?.nextAttackTs ?? nextAttackTs);
+    }
+  }
 }
 
 export default async function battleRoutes(
@@ -179,14 +233,6 @@ export default async function battleRoutes(
         }
         if (isInHospital(defenderProfile)) {
           return reply.status(400).send({ error: "Target is in hospital" });
-        }
-
-        const cooldown = await prisma.attackCooldown.findUnique({
-          where: { attackerId_defenderId: { attackerId: userId, defenderId: targetId } },
-        });
-        if (cooldown && cooldown.nextAttackTs > now) {
-          await prisma.profile.update({ where: { userId }, data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate, ...atkHappinessUpdate } });
-          return reply.status(400).send({ error: `Target on cooldown until ${cooldown.nextAttackTs.toISOString()}` });
         }
 
         defIncomeUpdate = applyIncome(defenderProfile);
@@ -313,61 +359,78 @@ export default async function battleRoutes(
       let createdBattle: Awaited<ReturnType<typeof prisma.battle.create>>;
 
       if (defenderProfileUserId) {
-        [finalAttacker, , , createdBattle] = await prisma.$transaction([
-          prisma.profile.update({
-            where: { userId },
-            data: {
-              ...atkIncomeUpdate,
-              ...atkEnergyUpdate,
-              ...atkNerveUpdate,
-              ...atkHappinessUpdate,
-              cash: updatedAttacker.cash + loot,
-              rp: newAttackerRp,
-              energy: updatedAttacker.energy - 1,
-              health: newAttackerHealth,
-              hospitalUntil: attackerHospitalUntil,
-              xp: levelResult.xp ?? newXp,
-              level: levelResult.level ?? updatedAttacker.level,
-              maxHealth: levelResult.maxHealth ?? updatedAttacker.maxHealth,
-            },
-          }),
-          prisma.profile.update({
-            where: { userId: defenderProfileUserId },
-            data: {
-              ...defIncomeUpdate,
-              ...defEnergyUpdate,
-              ...defNerveUpdate,
-              ...defHappinessUpdate,
-              cash: Math.max(0, defenderCash - loot),
-              health: newDefenderHealth,
-              hospitalUntil: computedDefHospitalUntil,
-            },
-          }),
-          prisma.attackCooldown.upsert({
-            where: { attackerId_defenderId: { attackerId: userId, defenderId: defenderProfileUserId } },
-            update: { nextAttackTs },
-            create: { attackerId: userId, defenderId: defenderProfileUserId, nextAttackTs },
-          }),
-          prisma.battle.create({
-            data: {
-              attackerId: userId,
-              defenderId: defenderProfileUserId,
-              defenderType: isNpc ? "npc" : "player",
-              defenderNpcId: isNpc ? opponentId : null,
-              defenderName: opponentName,
-              win,
-              loot,
-              rpDelta: rpChange,
-              xpGained,
-              damageDealt,
-              damageTaken,
-              hospitalizedTarget: defenderHospitalized,
-              hospitalizedSelf: attackerHospitalized,
-              aAP: attackerAP,
-              dDP: opponentDP,
-            },
-          }),
-        ]);
+        try {
+          const txResult = await prisma.$transaction(async (tx) => {
+            await reservePlayerCooldown(tx, userId, defenderProfileUserId, now, nextAttackTs);
+
+            const attacker = await tx.profile.update({
+              where: { userId },
+              data: {
+                ...atkIncomeUpdate,
+                ...atkEnergyUpdate,
+                ...atkNerveUpdate,
+                ...atkHappinessUpdate,
+                cash: updatedAttacker.cash + loot,
+                rp: newAttackerRp,
+                energy: updatedAttacker.energy - 1,
+                health: newAttackerHealth,
+                hospitalUntil: attackerHospitalUntil,
+                xp: levelResult.xp ?? newXp,
+                level: levelResult.level ?? updatedAttacker.level,
+                maxHealth: levelResult.maxHealth ?? updatedAttacker.maxHealth,
+              },
+            });
+
+            await tx.profile.update({
+              where: { userId: defenderProfileUserId },
+              data: {
+                ...defIncomeUpdate,
+                ...defEnergyUpdate,
+                ...defNerveUpdate,
+                ...defHappinessUpdate,
+                cash: Math.max(0, defenderCash - loot),
+                health: newDefenderHealth,
+                hospitalUntil: computedDefHospitalUntil,
+              },
+            });
+
+            const battle = await tx.battle.create({
+              data: {
+                attackerId: userId,
+                defenderId: defenderProfileUserId,
+                defenderType: isNpc ? "npc" : "player",
+                defenderNpcId: isNpc ? opponentId : null,
+                defenderName: opponentName,
+                win,
+                loot,
+                rpDelta: rpChange,
+                xpGained,
+                damageDealt,
+                damageTaken,
+                hospitalizedTarget: defenderHospitalized,
+                hospitalizedSelf: attackerHospitalized,
+                aAP: attackerAP,
+                dDP: opponentDP,
+              },
+            });
+
+            return { attacker, battle };
+          });
+
+          finalAttacker = txResult.attacker;
+          createdBattle = txResult.battle;
+        } catch (err) {
+          if (err instanceof CooldownActiveError) {
+            await prisma.profile.update({
+              where: { userId },
+              data: { ...atkIncomeUpdate, ...atkEnergyUpdate, ...atkNerveUpdate, ...atkHappinessUpdate },
+            });
+
+            return reply.status(400).send({ error: `Target on cooldown until ${err.nextAttackTs.toISOString()}` });
+          }
+
+          throw err;
+        }
       } else {
         [finalAttacker, createdBattle] = await prisma.$transaction([
           prisma.profile.update({
