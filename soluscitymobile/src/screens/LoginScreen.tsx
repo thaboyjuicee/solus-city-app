@@ -63,6 +63,61 @@ function describeLoginError(err: unknown, step: string): string {
   return `[${step}] Connection failed`;
 }
 
+type VerifyPayload = {
+  wallet: string;
+  message: string;
+  signature: string;
+};
+
+async function verifyWithFallback(payload: VerifyPayload): Promise<{ token: string }> {
+  try {
+    const verifyRes = await api.post("/auth/verify", payload);
+    return verifyRes.data as { token: string };
+  } catch (err: unknown) {
+    // RN + Axios can occasionally throw ERR_NETWORK for POST despite endpoint being healthy.
+    if (!axios.isAxiosError(err) || err.response) {
+      throw err;
+    }
+
+    const target = `${API_BASE_URL}/auth/verify`;
+    console.warn("AUTH_VERIFY_AXIOS_NETWORK_FALLBACK", { target, code: err.code, message: err.message });
+
+    let response: Response;
+    try {
+      response = await fetch(target, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (fetchErr) {
+      const fetchMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+      throw new Error(`[auth_verify_fetch] Network error reaching ${target}. ${fetchMsg}`);
+    }
+
+    const bodyText = await response.text();
+    let parsedBody: unknown = bodyText;
+    try {
+      parsedBody = JSON.parse(bodyText);
+    } catch {
+      // Keep raw text body when it is not JSON.
+    }
+
+    if (!response.ok) {
+      const body = typeof parsedBody === "string" ? parsedBody : JSON.stringify(parsedBody);
+      throw new Error(`[auth_verify_fetch] API ${response.status} POST ${target} - ${body}`);
+    }
+
+    if (typeof parsedBody !== "object" || parsedBody === null || !("token" in parsedBody)) {
+      throw new Error(`[auth_verify_fetch] API ${response.status} POST ${target} - Missing token in response`);
+    }
+
+    return parsedBody as { token: string };
+  }
+}
+
 export default function LoginScreen() {
   const navigation = useNavigation<Nav>();
   const [wallet, setWallet] = useState<string | null>(null);
@@ -125,12 +180,12 @@ export default function LoginScreen() {
 
       // --- HTTP call outside transact: verify signature and get JWT ---
       step = "auth_verify";
-      const verifyRes = await api.post("/auth/verify", {
+      const verifyData = await verifyWithFallback({
         wallet: walletAddress,
         message,
         signature,
       });
-      const { token } = verifyRes.data as { token: string };
+      const { token } = verifyData;
 
       // Temporary debug log: copy JWT for server smoke tests, then remove.
       console.log("JWT_DEBUG_TOKEN", token);
