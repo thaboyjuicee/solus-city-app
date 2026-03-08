@@ -23,6 +23,8 @@ import { RootStackParamList } from "../navigation/AppNavigator";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 const LOGIN_BACKGROUND = require("../../assets/images/SOLUS  CITY SCREEN.png");
+const APP_IDENTITY_URI = "https://solus-city-app-production.up.railway.app";
+const APP_IDENTITY_ICON = "favicon.ico";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Login">;
 
@@ -51,8 +53,8 @@ export default function LoginScreen() {
         const { accounts, auth_token } = await mobileWallet.authorize({
           identity: {
             name: "Solus City",
-            uri: "https://soluscity.app",
-            icon: "favicon.ico",
+            uri: APP_IDENTITY_URI,
+            icon: APP_IDENTITY_ICON,
           },
           chain: "solana:devnet",
         });
@@ -77,8 +79,8 @@ export default function LoginScreen() {
           auth_token: authToken,
           identity: {
             name: "Solus City",
-            uri: "https://soluscity.app",
-            icon: "favicon.ico",
+            uri: APP_IDENTITY_URI,
+            icon: APP_IDENTITY_ICON,
           },
         });
 
