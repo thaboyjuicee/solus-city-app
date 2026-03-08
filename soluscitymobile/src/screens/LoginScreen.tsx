@@ -60,7 +60,7 @@ function describeLoginError(err: unknown, step: string): string {
     return `[${step}] ${err.message}`;
   }
 
-  return `[${step}] Connection failed`;
+  return `[${step}] Unexpected non-error throw (${typeof err}): ${String(err)}`;
 }
 
 type VerifyPayload = {
@@ -69,10 +69,80 @@ type VerifyPayload = {
   signature: string;
 };
 
+type ChallengeResponse = {
+  nonce: string;
+  message: string;
+};
+
+async function probeHealth(): Promise<void> {
+  try {
+    await api.get("/health");
+    return;
+  } catch (err) {
+    if (!axios.isAxiosError(err) || err.response) {
+      throw err;
+    }
+
+    const target = `${API_BASE_URL}/health`;
+    console.warn("HEALTH_AXIOS_NETWORK_FALLBACK", { target, code: err.code, message: err.message });
+    const response = await fetch(target, { method: "GET", headers: { Accept: "application/json" } });
+    if (!response.ok) {
+      throw new Error(`[api_health_fetch] API ${response.status} GET ${target}`);
+    }
+  }
+}
+
+async function challengeWithFallback(wallet: string): Promise<ChallengeResponse> {
+  const path = `/auth/challenge?wallet=${wallet}`;
+
+  try {
+    const challengeRes = await api.get(path);
+    return challengeRes.data as ChallengeResponse;
+  } catch (err: unknown) {
+    if (!axios.isAxiosError(err) || err.response) {
+      throw err;
+    }
+
+    const target = `${API_BASE_URL}${path}`;
+    console.warn("AUTH_CHALLENGE_AXIOS_NETWORK_FALLBACK", { target, code: err.code, message: err.message });
+
+    let response: Response;
+    try {
+      response = await fetch(target, { method: "GET", headers: { Accept: "application/json" } });
+    } catch (fetchErr) {
+      const fetchMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+      throw new Error(`[auth_challenge_fetch] Network error reaching ${target}. ${fetchMsg}`);
+    }
+
+    const bodyText = await response.text();
+    let parsedBody: unknown = bodyText;
+    try {
+      parsedBody = JSON.parse(bodyText);
+    } catch {
+      // Keep raw text body when it is not JSON.
+    }
+
+    if (!response.ok) {
+      const body = typeof parsedBody === "string" ? parsedBody : JSON.stringify(parsedBody);
+      throw new Error(`[auth_challenge_fetch] API ${response.status} GET ${target} - ${body}`);
+    }
+
+    if (typeof parsedBody !== "object" || parsedBody === null || !(("message" in parsedBody) && ("nonce" in parsedBody))) {
+      throw new Error(`[auth_challenge_fetch] API ${response.status} GET ${target} - Invalid challenge payload`);
+    }
+
+    return parsedBody as ChallengeResponse;
+  }
+}
+
 async function verifyWithFallback(payload: VerifyPayload): Promise<{ token: string }> {
   try {
     const verifyRes = await api.post("/auth/verify", payload);
-    return verifyRes.data as { token: string };
+    const token = (verifyRes.data as { token?: unknown })?.token;
+    if (typeof token !== "string" || token.length === 0) {
+      throw new Error("[auth_verify] Invalid token payload from API");
+    }
+    return { token };
   } catch (err: unknown) {
     // RN + Axios can occasionally throw ERR_NETWORK for POST despite endpoint being healthy.
     if (!axios.isAxiosError(err) || err.response) {
@@ -114,7 +184,12 @@ async function verifyWithFallback(payload: VerifyPayload): Promise<{ token: stri
       throw new Error(`[auth_verify_fetch] API ${response.status} POST ${target} - Missing token in response`);
     }
 
-    return parsedBody as { token: string };
+    const token = (parsedBody as { token?: unknown }).token;
+    if (typeof token !== "string" || token.length === 0) {
+      throw new Error(`[auth_verify_fetch] API ${response.status} POST ${target} - Invalid token type`);
+    }
+
+    return { token };
   }
 }
 
@@ -151,12 +226,16 @@ export default function LoginScreen() {
       setWallet(walletAddress);
 
       step = "api_health";
-      await api.get("/health");
+      try {
+        await probeHealth();
+      } catch (healthErr) {
+        // Health is informative only; challenge/verify are the real blockers.
+        console.warn("API_HEALTH_PROBE_FAILED_CONTINUING", healthErr);
+      }
 
       // --- HTTP call outside transact: get challenge nonce from server ---
       step = "auth_challenge";
-      const challengeRes = await api.get(`/auth/challenge?wallet=${walletAddress}`);
-      const { message } = challengeRes.data as { nonce: string; message: string };
+      const { message } = await challengeWithFallback(walletAddress);
 
       // --- Transact #2: Reauthorize + sign the challenge message ---
       step = "wallet_sign";
@@ -194,7 +273,12 @@ export default function LoginScreen() {
       navigation.reset({ index: 0, routes: [{ name: "Main" }] });
     } catch (err: unknown) {
       const msg = describeLoginError(err, step);
-      console.error("LOGIN_FLOW_ERROR", { step, error: err });
+      console.error("LOGIN_FLOW_ERROR", {
+        step,
+        errorType: typeof err,
+        errorValue: String(err),
+        error: err,
+      });
       setError(msg);
       Alert.alert("Login failed", msg);
     } finally {
