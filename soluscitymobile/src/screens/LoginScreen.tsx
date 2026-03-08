@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from "react";
+import axios from "axios";
 import {
   View,
   Text,
@@ -19,12 +20,11 @@ import bs58 from "bs58";
 import { Swords, Dumbbell, Crosshair, Trophy } from "lucide-react-native";
 
 import { api, TOKEN_KEY } from "../api/client";
-import { APP_IDENTITY_URI } from "../config";
+import { API_BASE_URL, APP_IDENTITY_URI } from "../config";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 const LOGIN_BACKGROUND = require("../../assets/images/SOLUS  CITY SCREEN.png");
-const APP_IDENTITY_ICON = "favicon.ico";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Login">;
 
@@ -38,6 +38,31 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function describeLoginError(err: unknown, step: string): string {
+  if (axios.isAxiosError(err)) {
+    const method = err.config?.method?.toUpperCase() ?? "REQUEST";
+    const path = err.config?.url ?? "";
+    const target = `${err.config?.baseURL ?? API_BASE_URL}${path}`;
+
+    if (err.response) {
+      const body = typeof err.response.data === "string" ? err.response.data : JSON.stringify(err.response.data);
+      return `[${step}] API ${err.response.status} ${method} ${target} - ${body}`;
+    }
+
+    if (err.code === "ECONNABORTED") {
+      return `[${step}] Timeout reaching ${target}. Check Railway cold starts or increase API timeout.`;
+    }
+
+    return `[${step}] Network error reaching ${target}. ${err.message}`;
+  }
+
+  if (err instanceof Error) {
+    return `[${step}] ${err.message}`;
+  }
+
+  return `[${step}] Connection failed`;
+}
+
 export default function LoginScreen() {
   const navigation = useNavigation<Nav>();
   const [wallet, setWallet] = useState<string | null>(null);
@@ -45,6 +70,8 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const connectAndSign = useCallback(async () => {
+    let step = "wallet_authorize";
+
     setLoading(true);
     setError(null);
     try {
@@ -54,7 +81,6 @@ export default function LoginScreen() {
           identity: {
             name: "Solus City",
             uri: APP_IDENTITY_URI,
-            icon: APP_IDENTITY_ICON,
           },
           chain: "solana:devnet",
         });
@@ -69,18 +95,22 @@ export default function LoginScreen() {
       const { walletAddress, base64Address, authToken } = authResult;
       setWallet(walletAddress);
 
+      step = "api_health";
+      await api.get("/health");
+
       // --- HTTP call outside transact: get challenge nonce from server ---
+      step = "auth_challenge";
       const challengeRes = await api.get(`/auth/challenge?wallet=${walletAddress}`);
       const { message } = challengeRes.data as { nonce: string; message: string };
 
       // --- Transact #2: Reauthorize + sign the challenge message ---
+      step = "wallet_sign";
       const signature = await transact(async (mobileWallet) => {
         await mobileWallet.reauthorize({
           auth_token: authToken,
           identity: {
             name: "Solus City",
             uri: APP_IDENTITY_URI,
-            icon: APP_IDENTITY_ICON,
           },
         });
 
@@ -94,6 +124,7 @@ export default function LoginScreen() {
       });
 
       // --- HTTP call outside transact: verify signature and get JWT ---
+      step = "auth_verify";
       const verifyRes = await api.post("/auth/verify", {
         wallet: walletAddress,
         message,
@@ -101,10 +132,14 @@ export default function LoginScreen() {
       });
       const { token } = verifyRes.data as { token: string };
 
+      // Temporary debug log: copy JWT for server smoke tests, then remove.
+      console.log("JWT_DEBUG_TOKEN", token);
+
       await AsyncStorage.setItem(TOKEN_KEY, token);
       navigation.reset({ index: 0, routes: [{ name: "Main" }] });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Connection failed";
+      const msg = describeLoginError(err, step);
+      console.error("LOGIN_FLOW_ERROR", { step, error: err });
       setError(msg);
       Alert.alert("Login failed", msg);
     } finally {
